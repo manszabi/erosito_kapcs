@@ -12,7 +12,9 @@ A program a XIAO D-lábneveit használja, így a bekötés **mindkét lapon azon
 | Láb | C3 GPIO | S3 GPIO | Funkció |
 |---|---|---|---|
 | D1 | 3 | 2 | LED (tranzisztorral, HIGH = világít) |
-| D2 | 4 | 3 | Gomb a GND-re (belső felhúzó) |
+| D9 | 9 | 8 | Gomb a GND-re (felhúzó); C3-on a BOOT gombbal párhuzamos: induláskor nyomva letöltő mód |
+| D2 | 4 | 3 | Bal erősítő táp: 2 optó (+/− ág) sorban, LOW = rendben |
+| D6 | 21 | 43 | Jobb erősítő táp: ugyanígy, 1k soros ellenállással (TX láb) |
 | D3 | 5 | 4 | Trigger optó, LOW = aktív (10k felhúzó) |
 | D4 | 6 | 5 | Hálózatfigyelő optó, LOW = van hálózat (43k felhúzó) |
 | D5 | 7 | 6 | RL2 tranzisztor |
@@ -58,24 +60,68 @@ DC-érzékelő csatornánként (LTV814 / PC814: AC-bemenetű optó, mindkét pol
 
 - Szűrő: 22k × 47 µF ≈ 0,15 Hz; zene (20 Hz-en teljes kivezérlés is) nem kapcsol le, a tápra ragadt kimenet (±36 V) kb. 35–50 ms alatt jelez, a program szűrésével együtt kb. 60–70 ms alatt válnak le a hangszórók. DC-küszöb a 47k felhúzóval (és a belső felhúzóval) tipikusan kb. 3,5 V, a leggyengébb LTV814-gyel kb. 13 V (LTV-814A-val kb. 6 V).
 - A két optó kimenete közösítve: bármelyik csatornán DC = LOW. A D8 C3-on indítási láb, ezért a felhúzó kötelező, és induláskor nem lehet LOW (bekapcsolatlan erősítőnél az optók nem vezetnek).
-- Hangszórórelé: Finder 40.52 (8 A, DPDT). ±36 V-on egy érintkező kb. 3 A DC-t szakít meg biztosan, két sorba kötött érintkező 8 A-t (adatlap, H 40 görbe): csatornánként egy relé, a két érintkező sorban (erősítő → 14, 11 → 24, 21 → hangszóró +).
+- Hangszórórelé: Finder 40.52 (8 A, DPDT), csatornánként egy. ±36 V-on egy érintkező kb. 3 A DC-t szakít meg biztosan, két sorba kötött érintkező 8 A-t (adatlap, H 40 görbe); ±35 V fölött a soros bekötést az Elliott Sound Products is javasolja. Elengedett relénél a hangszóró a földre záródik (ív esetén is védve marad):
+
+  ```
+   erősítő kimenet ── 14
+                      11 ── 24
+                            21 ── hangszóró +
+                            22 ──[T 4 A]── erősítő hangszóróföld   (elengedett relénél a hangszóró rövidre zárva)
+   hangszóró − ── erősítő hangszóróföld;  12 szabadon
+  ```
+
+  - A T 4 A (lomha, 5×20 mm) biztosíték kötelező: ha bekapcsoláskor a végfok kimenete már a tápon ragadt, a 22-es érintkező rövidre zárná; a biztosíték kiolvad, utána a DC-érzékelő jelez, és a program a hálózatot (RL1) is lekapcsolja. Lomha kell, mert zene közbeni kikapcsoláskor az LM3886 a tápfeszültség lecsengéséig (~1 s) a rövidzárba játszik (a saját áramkorlátja ezt bírja).
+  - A 22-es láb és a biztosíték az **erősítő hangszóróföldjére** menjen, ne az ESP GND-jére: a két föld csak az optókon és a relé-érintkezőkön át találkozhat (különben földhurok és nincs leválasztás). A hangszóró-vezetékek a NYÁK-on vastagok legyenek, és tartsanak távolságot a 3,3 V-os résztől.
 - A relé-tranzisztor bázisán 10k lehúzó: reset alatt a hangszórók biztosan le vannak választva. A 470 Ω-os bázisellenállással a BC337 két Finder tekercsét (2 × 59 mA) telítésben kapcsolja.
 - **Bekapcsolás:** RL1 → 1 s → RL2 → 1 s (`SPK_DELAY_MS`) → hangszórók.
 - **Kikapcsolás, hálózatkiesés, bármilyen hiba:** a hangszórók elsőként (ugyanabban a ms-ban) válnak le.
-- **DC a kimeneten** (20 ms szűrés, `DC_FILTER_MS`): a hangszórók és a relék azonnal KI, hibajelzés (LED, napló, weboldal, Home Assistant). Utána csak gomb, távoli parancs vagy a trigger új éle kapcsol be; magától nem.
+- **DC a kimeneten** (20 ms szűrés, `DC_FILTER_MS`): a hangszórók és a relék azonnal KI, hibajelzés (LED, napló, weboldal, Home Assistant). Utána **csak a fizikai gomb** kapcsolhat be (lásd: Súlyos hiba).
 - **Bekapcsoláskor DC** (pl. bekapcsolási tranziens): a hangszórók legfeljebb 2 s-ig várnak (`DC_START_WAIT_MS`); ha addig nem szűnik meg, hiba.
 - A rövid (20 ms alatti) tüske nem hiba. `SPEAKER_PROTECT = false`: a D7 / D8 nincs használva.
 
+## Erősítő-tápfigyelés
+
+Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik a −36 V-os ágat figyeli, 24 V-os Zener-küszöbbel. A két optó kimenete sorban: a láb csak akkor LOW, ha mindkét ág rendben van.
+
+```
+ +36 V ──[Z 24 V]──[2,2k]── optó1 LED ── erősítő föld        (Zener katódja a +36 V felé)
+ erősítő föld ── optó2 LED ──[2,2k]──[Z 24 V]── −36 V         (Zener anódja a −36 V felé)
+
+ 3V3 ──[47k]──┬── D2 (bal) ──[100 nF]── GND      a jobb erősítőnél: ──[1k]── D6
+              └── optó1 C;  optó1 E ── optó2 C;  optó2 E ── ESP GND
+```
+
+- 36 V-on kb. 5 mA LED-áram; a küszöb kb. 26 V (hálózati −10% és terhelés alatti esés mellett is van tartalék). A brumm völgyeit a program 50 ms-os szűrése elnyeli.
+- A hangszórók csak akkor csatlakoznak, ha mindkét erősítő tápja rendben van (a bekapcsoláskor legfeljebb +1 s várakozás, `RAIL_START_WAIT_MS`).
+- Működés közben kieső táp (pl. kiolvadt biztosíték, hibás egyenirányító): 50 ms után a hangszórók és a relék azonnal KI, hibajelzés („nincs tápfeszültség: bal / jobb erősítő”); újra **csak a fizikai gomb** kapcsolhat be (lásd: Súlyos hiba).
+- **`RAIL_MONITOR = false`, amíg nincs bekötve** (különben a hangszórók nem csatlakoznak, és minden bekapcsolás tápfeszültség-hibával ér véget).
+- A D6 a soros port TX lába: induláskor az ESP kiír rá, ezért kell az 1k soros ellenállás. A D2 a C3-on szabad láb; az S3-on (GPIO3) csak egy külön beégetett eFuse esetén lenne indítási láb (alapból nem).
+
+## Súlyos hiba (DC a kimeneten, erősítő-táp hiba)
+
+Felügyelet nélkül sem kapcsolhat vissza az erősítő:
+
+- A hiba **mentődik (NVS)**: áramszünet és újraindítás után is megmarad; a LED kikapcsolt állapotban 3 s-onként hármat villan; a soros `s`, a weboldal, az app és a Home Assistant „Mentett súlyos hiba” sora mutatja, a `h` a darabszámot is.
+- A **trigger figyelés automatikusan KI** kapcsol (mentve).
+- Bekapcsolni **csak a fizikai gomb** hosszú nyomásával lehet; a trigger, az app, a weboldal (HTTP 409 + üzenet), a Home Assistant és minden automatika (hiba utáni, áramszünet utáni, újraindulás utáni bekapcsolás) tiltva. A gombos bekapcsolás nyugtázza (törli) a mentett hibát.
+- A távoli bekapcsolás az áramszünet utáni várakozás alatt sem fogyasztja el a gomb egyszeri lehetőségét.
+- A trigger figyelés kézzel visszakapcsolható (2 rövid nyomás, app, weboldal, Home Assistant), de amíg a mentett hibát a gomb nem nyugtázta, a trigger sem kapcsol be.
+- Ha a hiba újra előjön: ismét KI, mentés, trigger figyelés KI.
+
 ## Kezelés
 
-- **Gomb, hosszú nyomás (≥ 0,4 s):** be / ki.
+- **Gomb, hosszú nyomás (0,4–5 s), elengedéskor:** be / ki.
+- **Gomb, 5–8 s nyomás, majd elengedés:** a hálózati beállítások törlése (WiFi, MQTT, fix IP, weboldal-jelszó; mint a soros `W`). 5 s-nál a LED gyorsan villogni kezd: ekkor kell elengedni. Utána a `secrets.h` WiFi-jével csatlakozik, vagy 30 s múlva AP módba lép (`Erosito-XXXX`, http://192.168.4.1). A relék, a trigger tiltás, a statisztika és a mentett hibák megmaradnak.
+- **Gomb, 8 s-nál hosszabb nyomás:** nincs teendő; 10 s-nál beragadt gomb hiba.
 - **Gomb, 2 rövid nyomás:** a trigger tiltása vagy engedélyezése (megmarad újraindítás után is).
 - **Gomb, 3+ rövid nyomás:** hibának számít.
 - **Trigger:** aktív élre be, inaktív élre ki.
 - **LED:**
   - világít = bekapcsolva;
   - gyors villogás = hiba;
-  - 3 s-onként felvillan = áramszünet utáni várakozás;
+  - 3 s-onként egy felvillanás = áramszünet utáni várakozás;
+  - 3 s-onként két felvillanás = ismétlődő hiba / sorozatos hálózatkiesés: az automatika szünetel;
+  - 3 s-onként három felvillanás = **mentett DC / tápfeszültség-hiba**: csak a gomb kapcsolhat be;
   - 2 villanás = a trigger tiltva (kézi bekapcsoláskor és tiltáskor);
   - 4 villanás = a trigger engedélyezve.
 
@@ -225,3 +271,7 @@ A program hónapokig, évekig megszakítás nélkül futhat:
 - Eszközök → **USB CDC On Boot: Enabled**
 - Soros napló 115200 baud. Az `s` parancs a hálózatfigyelő optó LOW mintaszámát is kiírja (bekapcsolt állapotban normálisan kb. 28–37).
 - `MAINS_CHECK = true`: optó nélkül állítsd `false`-ra.
+
+## Tesztek
+
+A firmware ESP nélkül, a gépen is tesztelhető: `tests/run_all.sh` (gyors) vagy `FULL=1 tests/run_all.sh` (teljes, többhetes szimulációval). Részletek: [tests/README.md](tests/README.md).

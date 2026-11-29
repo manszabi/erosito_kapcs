@@ -68,7 +68,10 @@ const UBaseType_t AUX_PRIO = 0;  // a vezérlés (1) alatt: C3-on a hálózat se
 
 // ======================================================================= Lábak (XIAO D-nevek: a bekötés mindkét lapon azonos)
 const int PIN_LED  = D1;   // LED tranzisztor (HIGH = világít)                           C3: GPIO3,  S3: GPIO2
-const int PIN_BTN  = D2;   // gomb GND-re, belső felhúzó                                 C3: GPIO4,  S3: GPIO3
+const int PIN_BTN  = D9;   // gomb GND-re, felhúzó (C3: a BOOT gombbal párhuzamos;       C3: GPIO9,  S3: GPIO8
+                           // induláskor nyomva = letöltő mód, mint a BOOT gomb)
+const int PIN_RAIL_L = D2; // bal erősítő táp: 2 opto (+/- ág) sorban, LOW = mindkét ág OK  C3: GPIO4,  S3: GPIO3
+const int PIN_RAIL_R = D6; // jobb erősítő táp, ugyanígy, 1k soros ellenállással (TX láb)   C3: GPIO21, S3: GPIO43
 const int PIN_TRIG = D3;   // trigger opto, LOW = aktív, 10k felhúzó                     C3: GPIO5,  S3: GPIO4
 const int PIN_FB1  = D4;   // RL1 kimenet opto (CNY17-3 + DB106 + 3x43k), LOW = hálózat  C3: GPIO6,  S3: GPIO5
 const int PIN_RL2  = D5;   // RL2 tranzisztor                                            C3: GPIO7,  S3: GPIO6
@@ -92,9 +95,16 @@ const unsigned long SPK_DELAY_MS     = 1000;     // az RL2 után ennyivel kapcso
 const unsigned long DC_FILTER_MS     = 20;       // ennyi ideig folyamatos LOW = DC (relé-zavar ellen)
 const unsigned long DC_START_WAIT_MS = 2000;     // bekapcsoláskor ennyi ideig várhat a DC megszűnésére a hangszórók előtt
 
+// Erősítő-tápfigyelés (erősítőnként +/- ág, Zener-küszöbbel)
+const bool          RAIL_MONITOR     = true;     // false: a D2 / D6 nincs használva
+const unsigned long RAIL_FILTER_MS   = 50;       // ennyi ideig tartó állapot számít (brumm, zaj ellen)
+const unsigned long RAIL_START_WAIT_MS = 1000;   // a hangszórók csatlakozásakor ennyit várhat még a tápra
+
 // Gomb, LED
 const unsigned long DEBOUNCE_MS      = 30;
-const unsigned long LONG_PRESS_MS    = 400;      // hosszú nyomás = be / ki
+const unsigned long LONG_PRESS_MS    = 400;      // hosszú nyomás = be / ki (elengedéskor, ha rövidebb NET_RESET_MIN_MS-nál)
+const unsigned long NET_RESET_MIN_MS = 5000;     // 5-8 s nyomás, majd elengedés = hálózati beállítások törlése
+const unsigned long NET_RESET_MAX_MS = 8000;     // ennél hosszabb nyomás: nincs teendő (BTN_STUCK_MS-nál beragadt gomb)
 const unsigned long DOUBLE_GAP_MS    = 800;      // rövid nyomások közti max. szünet
 const uint8_t       SHORT_FAULT_COUNT = 3;       // ennyi rövid nyomás = hiba (2 = trigger tiltás / engedés)
 const unsigned long FLASH_ON_MS      = 150;
@@ -166,7 +176,7 @@ const unsigned long MEM_RESTART_OK_MS = 3600000UL; // ennyi zavartalan futás ut
 
 static_assert(OPTO_MIN_AVG > MAINS_MIN_LOW, "OPTO_MIN_AVG > MAINS_MIN_LOW kell");
 #if !defined(ARDUINO_USB_CDC_ON_BOOT) || (ARDUINO_USB_CDC_ON_BOOT == 0)
-static_assert(!SPEAKER_PROTECT, "A D7 (hangszororele) a soros port RX laba: Eszkozok > USB CDC On Boot > Enabled kell");
+static_assert(!SPEAKER_PROTECT && !RAIL_MONITOR, "A D6 / D7 a soros port TX / RX laba: Eszkozok > USB CDC On Boot > Enabled kell");
 #endif
 static_assert(MAINS_LOSS_MS >= 20, "MAINS_LOSS_MS >= 20 ms kell (2 felperiodus)");
 static_assert(MAINS_GAP_MS < MAINS_LOSS_MS, "MAINS_GAP_MS < MAINS_LOSS_MS kell");
@@ -174,14 +184,16 @@ static_assert(MAINS_FAULT_MS > MAINS_WIN_MS, "MAINS_FAULT_MS > MAINS_WIN_MS kell
 static_assert(RL2_DELAY_MS > MAINS_WIN_MS + MAINS_FAULT_MS, "RL2_DELAY_MS: az RL1 visszajelzes az RL2 elott derul ki");
 static_assert(MAINS_OFF_GRACE_MS < MIN_OFF_MS, "MAINS_OFF_GRACE_MS < MIN_OFF_MS kell");
 static_assert(LONG_PRESS_MS < DOUBLE_GAP_MS, "LONG_PRESS_MS < DOUBLE_GAP_MS kell");
+static_assert(LONG_PRESS_MS < NET_RESET_MIN_MS && NET_RESET_MIN_MS < NET_RESET_MAX_MS && NET_RESET_MAX_MS < BTN_STUCK_MS,
+              "LONG_PRESS_MS < NET_RESET_MIN_MS < NET_RESET_MAX_MS < BTN_STUCK_MS kell");
 static_assert(WDT_MS >= 1000, "WDT_MS >= 1000 kell (NVS iras)");
 static_assert(HEAP_WARN_BYTES > HEAP_CRIT_BYTES && HEAP_CRIT_BYTES > HEAP_EMERG_BYTES, "memoria hatarok sorrendje");
 static_assert(HEAP_BLOCK_WARN > HEAP_BLOCK_CRIT && HEAP_BLOCK_CRIT > HEAP_BLOCK_EMERG, "blokk hatarok sorrendje");
 static_assert(STACK_WARN_BYTES > STACK_CRIT_BYTES && STACK_CRIT_BYTES > STACK_EMERG_BYTES, "verem hatarok sorrendje");
 
 // ======================================================================= Típusok, kódok (int, nem enum: az Arduino IDE prototípusai miatt)
-const int F_NONE = 0, F_STUCK = 1, F_CHATTER = 2, F_PRESSES = 3, F_NOMAINS = 4, F_MAINSOFF = 5, F_MAINSLOST = 6, F_DC = 7;
-const int IN_BTN = 0, IN_TRIG = 1, IN_FB1 = 2, IN_DC = 3;
+const int F_NONE = 0, F_STUCK = 1, F_CHATTER = 2, F_PRESSES = 3, F_NOMAINS = 4, F_MAINSOFF = 5, F_MAINSLOST = 6, F_DC = 7, F_RAIL = 8;
+const int IN_BTN = 0, IN_TRIG = 1, IN_FB1 = 2, IN_DC = 3, IN_RAIL = 4;
 
 struct Input {
   uint8_t pin;
@@ -224,8 +236,13 @@ bool spkReady = false;          // az RL2 óta letelt SPK_DELAY_MS (rögzítve: 
 bool dcActive = false;          // szűrt DC-jel (hangszóróvédő)
 bool dcRawPrev = false, spkWait = false;
 unsigned long dcLowSince = 0, spkWaitT = 0;
+struct Rail { uint8_t pin; bool ok, raw; unsigned long since; };   // szűrt erősítő-táp állapot
+Rail rails[2] = { { (uint8_t)PIN_RAIL_L, false, false, 0 }, { (uint8_t)PIN_RAIL_R, false, false, 0 } };
+bool railSeenOk = false, railWait = false;   // ebben a bekapcsolásban már rendben volt; csatlakozáskor vár
+unsigned long railWaitT = 0;
+uint8_t railFaultMask = 0;                   // hibánál: 1 = bal, 2 = jobb
 bool powerHold = false;         // áramszünet utáni várakozás
-bool holdBtnUsed = false;       // a várakozás alatt egy kézi (gomb / távoli) bekapcsolás engedett
+bool holdBtnUsed = false;       // a várakozás alatt egy kézi (gomb / távoli) bekapcsolás engedett (a tiltott távoli nem fogyasztja)
 unsigned long holdStart = 0, holdDur = 0, lastHoldSave = 0;
 
 // Kérések
@@ -249,7 +266,10 @@ uint8_t lossStreak = 0;             // egymás utáni hálózatkiesések
 unsigned long lossLastT = 0;        // az utolsó hálózatkiesés
 uint8_t faultStreak = 0;            // egymás utáni hardverhibák (zaj, beragadás, RL1 kimenet)
 unsigned long faultQuietT = 0;      // az utolsó hiba vége (a sorozat nullázásához)
-bool manualWait = false;           // F_NOMAINS / F_DC után: csak gomb / távoli / új trigger él kapcsol be
+bool manualWait = false;           // F_NOMAINS / F_DC / F_RAIL után nincs automatikus bekapcsolás (DC / táp: sevFault is)
+uint8_t sevFault = F_NONE;         // mentett súlyos hiba (DC / erősítő-táp, NVS): csak a fizikai gomb kapcsolhat be
+uint32_t sevCount = 0;             // súlyos hibák száma (NVS)
+bool onReqPhys = false;            // a függő kézi kérést a fizikai gomb adta
 
 // Bemenetek, gomb
 Input inputs[2] = {
@@ -262,6 +282,7 @@ bool pressConsumed = false;
 unsigned long pressStart = 0, lastShortRel = 0;
 uint8_t shortCount = 0;
 bool burstTaint = false;        // hibás nyomássorozat folytatása nem válthat
+bool btnResetWindow = false;    // a gomb NET_RESET_MIN..MAX ms óta nyomva: elengedésre hálózati törlés (LED gyorsan villog)
 
 // LED
 bool ledBase = false, ledFlashOn = false, ledFaultBlink = false;
@@ -296,9 +317,9 @@ volatile bool netResetReq = false;    // 'W': hálózati beállítások törlés
 volatile bool netRecoverReq = false;  // memória-őr: a hálózat újraindítása (a relék nem érintettek)
 volatile bool netStateDirty = true;
 void netEvent(const char *type, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-void switchOn(const char *src, bool manual);   // előre deklarálva: a hibakezelés is hívja
+void switchOn(const char *src, bool manual, bool phys = false);   // előre deklarálva; phys: a fizikai gomb kérte
 
-// Taskok (verem-figyeléshez)
+// ======================================================================= Memória: mérés (taskok verme, belső RAM) és az újraindítási nyom
 TaskHandle_t loopTaskH = nullptr, logTaskH = nullptr, netTaskH = nullptr;
 uint32_t stackMinFree(const char **name) {   // a legkevesebb szabad verem a taskok közül (bájt)
   uint32_t best = UINT32_MAX;
@@ -436,6 +457,8 @@ void ledUpdate() {
   bool level = ledBase;
   if (ledFaultBlink) {
     level = (((now - ledT) / FAULT_HALF_MS) % 2) == 0;
+  } else if (btnResetWindow) {   // "most engedd el": hálózati beállítások törlése
+    level = ((now / 60) % 2) == 0;
   } else if (ledFlashes > 0) {
     if (ledFlashOn) {
       if (now - ledT >= FLASH_ON_MS) { ledFlashOn = false; ledT = now; }
@@ -444,6 +467,9 @@ void ledUpdate() {
       if (ledFlashes > 0) { ledFlashOn = true; ledT = now; }
     }
     level = (ledFlashes > 0) ? ledFlashOn : ledBase;
+  } else if (!on && sevFault != F_NONE) {   // mentett DC / táp hiba (az áramszünet utáni várakozásnál is fontosabb): tripla felvillanás
+    unsigned long ph = now % HOLD_FLASH_PERIOD_MS;
+    level = ph < HOLD_FLASH_MS || (ph >= 4 * HOLD_FLASH_MS && ph < 5 * HOLD_FLASH_MS) || (ph >= 8 * HOLD_FLASH_MS && ph < 9 * HOLD_FLASH_MS);
   } else if (powerHold && !on) {
     level = (now % HOLD_FLASH_PERIOD_MS) < HOLD_FLASH_MS;
   } else if (!on && autoPaused()) {   // ismétlődő hiba / sorozatos kiesés: dupla felvillanás 3 s-onként
@@ -625,7 +651,7 @@ void checkWarnings() {
   lastWarnCount = n;
 }
 
-// ======================================================================= Hangszórók (az RL2 után SPK_DELAY_MS-mal, DC nélkül)
+// ======================================================================= Hangszórók és erősítő-táp (a hangszórók az RL2 után SPK_DELAY_MS-mal, DC nélkül, rendben lévő táppal)
 void spkSet(bool s) {
   if (!SPEAKER_PROTECT || s == spkOn) return;
   digitalWrite(PIN_SPK, s ? HIGH : LOW);
@@ -644,9 +670,21 @@ void dcUpdate() {   // LOW = DC valamelyik csatornán; DC_FILTER_MS szűrés
   else if (!dcActive && now - dcLowSince >= DC_FILTER_MS) dcActive = true;
 }
 
-void updateSpeakers() {   // a hibakezelés után fut: hiba, DC vagy kikapcsolt RL2 mellett azonnal KI
+void railUpdate() {   // LOW = az erősítő mindkét tápága rendben; RAIL_FILTER_MS-ig tartó változás számít
+  if (!RAIL_MONITOR) return;
+  unsigned long now = millis();
+  for (int i = 0; i < 2; i++) {
+    Rail &r = rails[i];
+    bool raw = digitalRead(r.pin) == LOW;
+    if (raw != r.raw) { r.raw = raw; r.since = now; }
+    if (raw != r.ok && now - r.since >= RAIL_FILTER_MS) { r.ok = raw; netStateDirty = true; }
+  }
+}
+bool railsOk() { return !RAIL_MONITOR || (rails[0].ok && rails[1].ok); }
+
+void updateSpeakers() {   // a hibakezelés után fut: hiba, DC, hiányzó erősítő-táp vagy kikapcsolt RL2 mellett azonnal KI
   if (!SPEAKER_PROTECT) return;
-  spkSet(on && rl2On && spkReady && !faultActive && !dcActive);
+  spkSet(on && rl2On && spkReady && !faultActive && !dcActive && railsOk());
 }
 
 // ======================================================================= Relék
@@ -681,6 +719,8 @@ void setState(bool s, const char *src) {
     rl2Settled = false;
     spkReady = false;
     spkWait = false;
+    railSeenOk = false;
+    railWait = false;
     offTime = millis();
     minOffActive = true;
     ledBase = false;
@@ -722,6 +762,21 @@ void saveFault(int f) {   // csak az ellenőrizhető hardverhibát mentjük (ber
   prefs.end();
 }
 
+void sevSave() {
+  if (!prefs.begin("relay", false)) return;
+  prefs.putUChar("sev", sevFault);
+  prefs.putUInt("sevCnt", sevCount);
+  prefs.end();
+}
+
+void sevClear(const char *why) {   // csak a fizikai gombos bekapcsolás nyugtázza (a trigger visszakapcsolása nem)
+  if (sevFault == F_NONE) return;
+  sevFault = F_NONE;
+  sevSave();
+  netStateDirty = true;
+  slogc("Mentett DC / tap hiba nyugtazva (%s)\n", why);
+}
+
 const char *faultName(int f) {
   switch (f) {
     case F_STUCK:     return "beragadt gomb / zárlat";
@@ -731,6 +786,8 @@ const char *faultName(int f) {
     case F_MAINSOFF:  return "hálózat van kikapcsolt relénél (összehegedt érintkező?)";
     case F_MAINSLOST: return "hálózatkiesés";
     case F_DC:        return "DC a hangszórókimeneten (végfok hiba?)";
+    case F_RAIL:      return railFaultMask == 3 ? "nincs tápfeszültség: mindkét erősítő"
+                           : railFaultMask == 1 ? "nincs tápfeszültség: bal erősítő" : "nincs tápfeszültség: jobb erősítő";
     default:          return "nincs";
   }
 }
@@ -752,9 +809,18 @@ void startFault(int idx, int f) {
     lossLastT = millis();
     pauseLogged = false;
   }
-  if (idx == IN_DC) {   // DC a kimeneten: hangszórók és relék azonnal KI
+  if (idx == IN_DC || idx == IN_RAIL) {   // DC a kimeneten / hiányzó erősítő-táp: hangszórók és relék azonnal KI
     spkSet(false);
-    setState(false, "DC a hangszorokimeneten");
+    setState(false, idx == IN_DC ? "DC a hangszorokimeneten" : "erosito-tap hiba");
+    sevFault = (uint8_t)f;                // mentve: áramszünet után is megmarad
+    if (sevCount < UINT32_MAX) sevCount++;
+    sevSave();
+    if (!trigOff) {                       // felügyelet nélkül se kapcsolhasson vissza: trigger figyelés KI (mentve)
+      trigOff = true;
+      if (prefs.begin("relay", false)) { prefs.putBool("trigOff", true); prefs.end(); }
+      slogc("Trigger figyeles KIKAPCSOLVA (DC / tap hiba): visszakapcsolas kezzel (2 rovid nyomas, app, weboldal)\n");
+    }
+    netStateDirty = true;
   }
   if (idx == IN_FB1) {   // hálózati hiba: relék azonnal KI
     bool retry = on && !offPending;
@@ -772,14 +838,19 @@ void startFault(int idx, int f) {
   saveFault(f);
   if (f == F_MAINSLOST) netEvent("mains_loss", "Hálózatkiesés bekapcsolt állapotban%s", onReqTrig ? ", újrakapcsolás aktív triggerre"
                                  : lossPaused() ? ", sorozatos kiesés: nincs automatikus visszakapcsolás" : "");
-  else netEvent("fault", "%s: %s", idx == IN_FB1 ? "RL1 kimenet" : idx == IN_DC ? "Hangszóróvédő" : inputs[idx].name, faultName(f));
+  else netEvent("fault", "%s: %s", idx == IN_FB1 ? "RL1 kimenet" : idx == IN_DC ? "Hangszóróvédő" : idx == IN_RAIL ? "Erősítő táp" : inputs[idx].name, faultName(f));
   faultActive = true;
   faultStart = millis();
   ledFaultBlink = true;
   ledFlashes = 0;
   ledT = faultStart;
   if (idx == IN_DC) {
-    slogc("!!! HANGSZOROVEDO: DC a kimeneten -> hangszorok es relek AZONNAL KI (ujra: gomb, tavoli vagy uj trigger el)\n");
+    slogc("!!! HANGSZOROVEDO: DC a kimeneten -> hangszorok es relek AZONNAL KI (ujra csak a fizikai gombbal)\n");
+    return;
+  }
+  if (idx == IN_RAIL) {
+    slogc("!!! EROSITO TAP: %s -> hangszorok es relek AZONNAL KI (ujra csak a fizikai gombbal)\n",
+          railFaultMask == 3 ? "mindket erosito" : railFaultMask == 1 ? "BAL erosito" : "JOBB erosito");
     return;
   }
   if (idx == IN_FB1) {
@@ -838,8 +909,9 @@ void endLockout() {   // tiltás vége: ok ellenőrzése, mentett hiba törlése
     int was = lastFault;
     lastFault = F_NONE;
     saveFault(F_NONE);
-    manualWait = (was == F_NOMAINS || was == F_DC);
-    if (manualWait) slog("Nincs automatikus ujrakapcsolas: gomb vagy uj trigger kell\n");
+    manualWait = (was == F_NOMAINS || was == F_DC || was == F_RAIL);
+    if (sevFault != F_NONE) slog("Mentett DC / tap hiba: bekapcsolas csak a fizikai gombbal\n");
+    else if (manualWait) slog("Nincs automatikus ujrakapcsolas: gomb, tavoli parancs vagy uj trigger el kell\n");
     else if (AUTO_ON_AFTER_FAULT && !trigOff && trig.stable == LOW && !autoPaused()) switchOn("aktiv trigger hiba utan", false);
   }
 }
@@ -855,6 +927,22 @@ void dcCheck() {   // bekapcsolva: DC a hangszórók alatt = azonnali hiba; csat
     slog("DC a kimeneten: a hangszorok varnak (%lu ms)\n", DC_START_WAIT_MS);
   } else if (millis() - spkWaitT >= DC_START_WAIT_MS) {
     startFault(IN_DC, F_DC);
+  }
+}
+
+void railCheck() {   // bekapcsolva: rendben volt, majd kiesett = azonnali hiba; csatlakozáskor RAIL_START_WAIT_MS türelem
+  if (!RAIL_MONITOR || !on || faultActive) return;
+  uint8_t bad = (rails[0].ok ? 0 : 1) | (rails[1].ok ? 0 : 2);
+  if (!bad) { railSeenOk = true; railWait = false; return; }
+  if (railSeenOk) { railFaultMask = bad; startFault(IN_RAIL, F_RAIL); return; }
+  if (!(rl2On && spkReady)) return;   // a táp még töltődik (NTC)
+  if (!railWait) {
+    railWait = true;
+    railWaitT = millis();
+    slog("Erosito tap meg nincs (%s): a hangszorok varnak (%lu ms)\n", bad == 3 ? "mindketto" : bad == 1 ? "bal" : "jobb", RAIL_START_WAIT_MS);
+  } else if (millis() - railWaitT >= RAIL_START_WAIT_MS) {
+    railFaultMask = bad;
+    startFault(IN_RAIL, F_RAIL);
   }
 }
 
@@ -880,15 +968,19 @@ void requestOff(const char *src, bool byBtn) {   // az RL2 legalább RL2_MIN_ON_
 
 bool btnBusy() { return onReqBtn || (offPending && offByBtn); }   // függő kézi kérés alatt a gomb hatástalan
 
-void switchOn(const char *src, bool manual) {
+void switchOn(const char *src, bool manual, bool phys) {
   if (on || faultActive) return;
+  if (sevFault != F_NONE && !phys) {   // DC / táp hiba után: trigger, távoli parancs és automatika nem kapcsolhat be
+    slog("Bekapcsolas tiltva (%s): mentett %s, csak a fizikai gombbal\n", src, sevFault == F_DC ? "DC hiba" : "tap hiba");
+    return;
+  }
   if (lockoutLeft() > 0) {   // hiba utáni tiltás: a kérés elvész
     slog("Bekapcsolas tiltva (%s): meg %lu ms\n", src, lockoutLeft());
     return;
   }
   unsigned long left = minOffLeft();
   if (left > 0) {   // minimális kikapcsolt idő: a kérés megmarad
-    if (manual) onReqBtn = true;
+    if (manual) { onReqBtn = true; onReqPhys = phys; }
     else onReqTrig = true;
     onReqSrc = src;
     slog("Bekapcsolas (%s) %lu ms mulva%s\n", src, left, manual ? "" : ", ha a trigger meg aktiv");
@@ -902,6 +994,7 @@ void switchOn(const char *src, bool manual) {
     startFault(IN_FB1, F_MAINSOFF);
     return;
   }
+  if (phys) sevClear("bekapcsolas a gombbal");
   setState(true, src);
   if (manual && trigOff) ledFlash(2);   // tiltott trigger + kézi bekapcsolás
 }
@@ -909,7 +1002,7 @@ void switchOn(const char *src, bool manual) {
 void processPendingOn(bool inHold) {   // függő bekapcsolás a minimális kikapcsolt idő végén
   if (faultActive || on || minOffLeft() > 0) return;
   if (inHold) {   // várakozás alatt csak a kézi kérés
-    if (onReqBtn) { onReqBtn = false; switchOn("gomb aramszunet utan", true); }
+    if (onReqBtn) { onReqBtn = false; switchOn("gomb aramszunet utan", true, onReqPhys); }
     return;
   }
   if (!onReqBtn && !onReqTrig) return;
@@ -917,7 +1010,7 @@ void processPendingOn(bool inHold) {   // függő bekapcsolás a minimális kika
   const char *src = onReqSrc;
   onReqBtn = false;
   onReqTrig = false;
-  if (byBtn) switchOn(src, true);
+  if (byBtn) switchOn(src, true, onReqPhys);
   else if (!trigOff && trig.stable == LOW) switchOn(src, false);
   else slog("Fuggo bekapcsolas elmarad: a trigger nem aktiv\n");
 }
@@ -944,7 +1037,8 @@ void handleRemote(bool inHold) {   // Home Assistant: ON mint a gomb (várakozá
     if (faultActive || on) {
       // nincs teendő
     } else if (inHold) {
-      if (!holdBtnUsed) { holdBtnUsed = true; switchOn("tavoli aramszunet utan", true); }
+      if (sevFault != F_NONE) switchOn("tavoli aramszunet utan", true);   // elutasítja, de a gomb lehetősége megmarad
+      else if (!holdBtnUsed) { holdBtnUsed = true; switchOn("tavoli aramszunet utan", true); }
     } else if (!btnBusy()) {
       switchOn("tavoli", true);
     }
@@ -971,7 +1065,28 @@ void toggleTrigOff() {
   slogc("TRIGGER %s%s\n", trigOff ? "TILTVA" : "ENGEDELYEZVE", saved ? "" : " (FIGYELEM: NVS mentes sikertelen)");
 }
 
-void buttonLogic(bool changed) {   // hosszú = be / ki; 2 rövid = trigger tiltás / engedés; 3+ rövid = hiba
+void handleRemoteTrigger() {   // weboldal / Home Assistant: trigger figyelés be / ki (mentve, mint a két rövid nyomás)
+  int8_t r = remoteTrigReq;
+  if (r < 0) return;
+  remoteTrigReq = -1;
+  if ((r == 0) != trigOff) toggleTrigOff();
+}
+
+void netResetByButton() {   // 5-8 s nyomás után elengedve: mentett WiFi / MQTT / IP / weboldal-jelszó törlése
+#if NET_ENABLED
+  netResetReq = true;
+  ledFlash(6);
+  slogc("GOMB: halozati beallitasok torlese (vissza a secrets.h / AP modhoz; a relek nem erintettek)\n");
+#else
+  slogc("GOMB: 5-8 s nyomas, de a halozat nincs a programban (HOME_ASSISTANT false)\n");
+#endif
+}
+
+void btnResetWindowUpdate(unsigned long now) {
+  btnResetWindow = btn.stable == LOW && !pressConsumed && now - pressStart >= NET_RESET_MIN_MS && now - pressStart < NET_RESET_MAX_MS;
+}
+
+void buttonLogic(bool changed) {   // hosszú (0,4-5 s, elengedéskor) = be / ki; 5-8 s = hálózat törlés; 2 rövid = trigger; 3+ rövid = hiba
   unsigned long now = millis();
   if (btnBusy()) {
     if (changed && btn.stable == LOW) {
@@ -980,12 +1095,27 @@ void buttonLogic(bool changed) {   // hosszú = be / ki; 2 rövid = trigger tilt
     }
     shortCount = 0;
     burstTaint = false;
+    btnResetWindow = false;
     return;
   }
   if (changed) {
     if (btn.stable == LOW) {
       pressStart = btn.t;
       pressConsumed = false;
+    } else if (!pressConsumed && btn.t - pressStart >= LONG_PRESS_MS) {   // hosszú nyomás: elengedéskor dönt a hossza
+      unsigned long held = btn.t - pressStart;
+      pressConsumed = true;
+      shortCount = 0;
+      burstTaint = false;
+      lastShortRel = now;
+      if (held < NET_RESET_MIN_MS) {
+        if (on) requestOff("gomb", true);
+        else switchOn("gomb", true, true);
+      } else if (held < NET_RESET_MAX_MS) {
+        netResetByButton();
+      } else {
+        slog("Gomb: %lu ms nyomas, nincs teendo\n", held);
+      }
     } else if (!pressConsumed) {
       shortCount++;
       lastShortRel = now;
@@ -998,13 +1128,7 @@ void buttonLogic(bool changed) {   // hosszú = be / ki; 2 rövid = trigger tilt
       lastShortRel = now;
     }
   }
-  if (btn.stable == LOW && !pressConsumed && (now - pressStart) >= LONG_PRESS_MS) {
-    pressConsumed = true;
-    shortCount = 0;
-    burstTaint = false;
-    if (on) requestOff("gomb", true);
-    else switchOn("gomb", true);
-  }
+  btnResetWindowUpdate(now);
   if (shortCount > 0 && btn.raw == HIGH && btn.stable == HIGH && (now - lastShortRel) > DOUBLE_GAP_MS) {
     uint8_t n = shortCount;
     shortCount = 0;
@@ -1014,18 +1138,22 @@ void buttonLogic(bool changed) {   // hosszú = be / ki; 2 rövid = trigger tilt
   if (burstTaint && shortCount == 0 && btn.stable == HIGH && now - lastShortRel > DOUBLE_GAP_MS) burstTaint = false;   // új sorozat
 }
 
-void holdButton(unsigned long now, bool changed) {   // áramszünet utáni várakozás: egy hosszú nyomás bekapcsolhat
-  if (holdBtnUsed) return;
+void holdButton(unsigned long now, bool changed) {   // áramszünet utáni várakozás: egy hosszú nyomás bekapcsolhat (elengedéskor)
   if (changed && btn.stable == LOW) {
     pressStart = btn.t;
     pressConsumed = false;
-  }
-  if (btn.stable == LOW && !pressConsumed && (now - pressStart) >= LONG_PRESS_MS) {
+  } else if (changed && !pressConsumed) {   // elengedés
+    unsigned long held = btn.t - pressStart;
     pressConsumed = true;
-    holdBtnUsed = true;
-    switchOn("gomb aramszunet utan", true);
-    if (on || onReqBtn) slogc("Gomb a varakozas alatt elfogadva: tovabbi gombnyomas a varakozas vegeig hatastalan\n");
+    if (held >= NET_RESET_MIN_MS && held < NET_RESET_MAX_MS) {
+      netResetByButton();
+    } else if (held >= LONG_PRESS_MS && held < NET_RESET_MIN_MS && !holdBtnUsed) {
+      holdBtnUsed = true;
+      switchOn("gomb aramszunet utan", true, true);
+      if (on || onReqBtn) slogc("Gomb a varakozas alatt elfogadva: tovabbi gombnyomas a varakozas vegeig hatastalan\n");
+    }
   }
+  btnResetWindowUpdate(now);
 }
 
 // ======================================================================= Hálózat: WiFi (STA / AP), weboldal, MQTT – külön taskban; a vezérlés csak jelzőket és nem blokkoló sort használ
@@ -1267,13 +1395,16 @@ void buildState(char *js, size_t len, bool forWeb) {
   unsigned a = (unsigned)(st.optoAvg * 10 + 0.5f), b = (unsigned)(st.optoBase * 10 + 0.5f);
   bool flt = faultActive || lockoutPending;
   int n = snprintf(js, len,
-           "{\"power\":\"%s\",\"rl2\":\"%s\",\"spk\":\"%s\",\"dc\":\"%s\",\"trigger\":\"%s\",\"trig_enabled\":%s,\"trig_en\":\"%s\",\"hold\":%s,"
+           "{\"power\":\"%s\",\"rl2\":\"%s\",\"spk\":\"%s\",\"dc\":\"%s\",\"rail_l\":\"%s\",\"rail_r\":\"%s\",\"latched\":\"%s\",\"trigger\":\"%s\",\"trig_enabled\":%s,\"trig_en\":\"%s\",\"hold\":%s,"
            "\"fault\":\"%s\",\"warning\":\"%s\",\"problem\":\"%s\",\"on_hours\":%lu.%lu,\"on_count\":%lu,"
            "\"relay_count\":%lu,\"mains_loss\":%lu,\"faults\":%lu,\"power_ups\":%lu,\"opto_now\":%u,"
            "\"opto_avg\":%u.%u,\"opto_base\":%u.%u,\"rssi\":%d,\"heap_free\":%lu,\"heap_min\":%lu,\"heap_block\":%lu",
-           on ? "ON" : "OFF", rl2On ? "ON" : "OFF", spkOn ? "ON" : "OFF", dcActive ? "ON" : "OFF", trig.stable == LOW ? "ON" : "OFF", trigOff ? "false" : "true",
+           on ? "ON" : "OFF", rl2On ? "ON" : "OFF", !SPEAKER_PROTECT ? "" : spkOn ? "ON" : "OFF", !SPEAKER_PROTECT ? "" : dcActive ? "ON" : "OFF",
+           !RAIL_MONITOR ? "" : rails[0].ok ? "ON" : "OFF", !RAIL_MONITOR ? "" : rails[1].ok ? "ON" : "OFF",
+           sevFault == F_DC ? "DC hiba: csak gombbal kapcsolható be" : sevFault == F_RAIL ? "tápfeszültség-hiba: csak gombbal kapcsolható be" : "nincs",
+           trig.stable == LOW ? "ON" : "OFF", trigOff ? "false" : "true",
            trigOff ? "OFF" : "ON", powerHold ? "true" : "false", flt ? faultName(lastFault) : "nincs", w[0] ? w + 1 : "nincs",
-           (flt || w[0]) ? "ON" : "OFF", h10 / 10, h10 % 10, (unsigned long)st.onCount, (unsigned long)st.relayCount,
+           (flt || w[0] || sevFault != F_NONE) ? "ON" : "OFF", h10 / 10, h10 % 10, (unsigned long)st.onCount, (unsigned long)st.relayCount,
            (unsigned long)st.mainsLoss, (unsigned long)st.faults, (unsigned long)st.powerUps, (unsigned)fbCount,
            a / 10, a % 10, b / 10, b % 10, (int)WiFi.RSSI(), (unsigned long)memFree(),
            (unsigned long)memMinFree(), (unsigned long)memBlock());
@@ -1354,6 +1485,11 @@ void netDiscovery() {
     netDisc("binary_sensor", "spk", "\"Hangszórók\"", "");
     netDisc("binary_sensor", "dc", "\"DC a hangszórókimeneten\"", ",\"dev_cla\":\"problem\"");
   }
+  if (RAIL_MONITOR) {
+    netDisc("binary_sensor", "rail_l", "\"Bal erősítő táp\"", ",\"dev_cla\":\"power\"");
+    netDisc("binary_sensor", "rail_r", "\"Jobb erősítő táp\"", ",\"dev_cla\":\"power\"");
+  }
+  netDisc("sensor", "latched", "\"Mentett súlyos hiba\"", ",\"ic\":\"mdi:alert-octagon\"");
   netDisc("binary_sensor", "problem", "\"Probléma\"", ",\"dev_cla\":\"problem\"");
   netDisc("sensor", "fault", "\"Hiba\"", "");
   netDisc("sensor", "warning", "\"Figyelmeztetés\"", "");
@@ -1517,7 +1653,7 @@ label{display:block;margin-top:8px;font-size:.9em}input{width:100%;padding:7px;b
 <button type="submit">Mentés</button></form></details></section><p><a href="/logout">Kijelentkezés</a></p>
 <script>
 let tr=false,cf=false;const $=i=>document.getElementById(i);
-const L={rl2:'NTC áthidalva (RL2)',spk:'Hangszórók',dc:'DC a kimeneten',trigger:'Trigger jel',trig_enabled:'Trigger figyelés',hold:'Áramszünet utáni várakozás',
+const L={rl2:'NTC áthidalva (RL2)',latched:'Mentett súlyos hiba',spk:'Hangszórók',dc:'DC a kimeneten',rail_l:'Bal erősítő táp',rail_r:'Jobb erősítő táp',trigger:'Trigger jel',trig_enabled:'Trigger figyelés',hold:'Áramszünet utáni várakozás',
 fault:'Hiba',warning:'Figyelmeztetés',on_hours:'Üzemidő (óra)',on_count:'Bekapcsolások',relay_count:'Relé kapcsolások',
 mains_loss:'Hálózatkiesések',faults:'Hibák',opto_now:'Optó minta',opto_avg:'Optó átlag',wifi:'WiFi',ip:'IP-cím',ip_mode:'IP mód',ip_error:'IP-hiba',
 rssi:'WiFi jel (dBm)',mdns:'mDNS',mqtt:'MQTT',uptime_h:'Futásidő (óra)',heap_free:'Szabad memória (B)',heap_min:'Legkisebb szabad memória (B)',heap_block:'Legnagyobb szabad blokk (B)',board:'Alaplap'};
@@ -1526,7 +1662,7 @@ const V=x=>x===true?'igen':x===false?'nem':x==='ON'?'BE':x==='OFF'?'KI':E(x);let
 function off(){if(++fails<3)return;const st=$('st');st.textContent='Nincs kapcsolat';st.className='st';$('t').innerHTML='';$('tb').disabled=true;}
 async function upd(){try{const r=await fetch('/api/status',{cache:'no-store'});if(r.status==401){location='/login';return;}const s=await r.json();
 if(!('power' in s)){off();return;}fails=0;tr=s.trig_enabled;$('tb').disabled=false;let h='';
-for(const k in L)if(k in s&&s[k]!=='')h+='<tr><td>'+L[k]+'</td><td'+((k=='fault'||k=='warning')&&s[k]!='nincs'?' class="warn"':'')+'>'+V(s[k])+'</td></tr>';
+for(const k in L)if(k in s&&s[k]!=='')h+='<tr><td>'+L[k]+'</td><td'+((k=='fault'||k=='warning'||k=='latched')&&s[k]!='nincs'?' class="warn"':'')+'>'+V(s[k])+'</td></tr>';
 $('t').innerHTML=h;const st=$('st');st.textContent=s.power=='ON'?'Bekapcsolva':'Kikapcsolva';st.className='st'+(s.power=='ON'?' on1':'');$('tb').textContent='Trigger figyelés: '+(tr?'BE – kikapcsolás':'KI – bekapcsolás');
 if(!cf&&'cfg_ssid' in s){cf=true;$('ssid').value=s.cfg_ssid;$('mu').value=s.cfg_mqtt_uri;$('mus').value=s.cfg_mqtt_user;$('ip').value=s.cfg_ip;$('gw').value=s.cfg_gw;$('mask').value=s.cfg_mask;$('dns').value=s.cfg_dns;}}catch(e){off();}}
 async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});if(r.status==401){location='/login';return;}}catch(e){off();}setTimeout(upd,300);}
@@ -1620,6 +1756,11 @@ void webStatus() {
 
 void webPower() {   // mint a gomb / Home Assistant: ugyanazok a szabályok
   if (!apiAuth()) return;
+  if (web.arg("state") == "on" && sevFault != F_NONE) {   // DC / táp hiba után csak a fizikai gomb kapcsolhat be
+    web.send(409, "text/plain; charset=utf-8", sevFault == F_DC ? "Mentett DC hiba: bekapcsolás csak a gombbal"
+                                                                : "Mentett tápfeszültség-hiba: bekapcsolás csak a gombbal");
+    return;
+  }
   if (web.arg("state") == "on") remoteOnReq = true;
   else if (web.arg("state") == "off") remoteOffReq = true;
   else { web.send(400, "text/plain", "state=on vagy state=off kell"); return; }
@@ -2071,6 +2212,8 @@ void printStatus() {
   slogc("  GOMB: %s, TRIGGER: %s (%s)\n", btn.stable == LOW ? "nyomva" : "fent",
         trig.stable == LOW ? "aktiv" : "nincs", trigOff ? "TILTVA" : "engedelyezve");
   if (SPEAKER_PROTECT) slogc("  HANGSZOROK: %s, DC: %s\n", spkOn ? "BE" : "KI", dcActive ? "VAN" : "nincs");
+  if (RAIL_MONITOR) slogc("  EROSITO TAP: bal %s, jobb %s\n", rails[0].ok ? "OK" : "nincs", rails[1].ok ? "OK" : "nincs");
+  if (sevFault != F_NONE) slogc("  MENTETT %s: bekapcsolas csak a fizikai gombbal\n", sevFault == F_DC ? "DC HIBA" : "TAP HIBA");
   if (MAINS_CHECK)
     slogc("  RL1 kimenet: %s%s, LOW minta: %u (kuszob %u)\n",
           !fbValid ? "meres..." : (fbPresent ? "halozat VAN" : "halozat nincs"),
@@ -2088,8 +2231,8 @@ void printHealth() {
         (unsigned long)st.onCount, (unsigned long)st.rl2Count);
   slogc("  Rele: %lu / %lu kapcsolas (%lu %%)\n", (unsigned long)st.relayCount, (unsigned long)RELAY_LIFE,
         (unsigned long)((uint64_t)st.relayCount * 100 / RELAY_LIFE));
-  slogc("  Halozatkieses: %lu, hiba: %lu, aramszunet utani indulas: %lu\n", (unsigned long)st.mainsLoss,
-        (unsigned long)st.faults, (unsigned long)st.powerUps);
+  slogc("  Halozatkieses: %lu, hiba: %lu (ebbol DC / tap: %lu), aramszunet utani indulas: %lu\n", (unsigned long)st.mainsLoss,
+        (unsigned long)st.faults, (unsigned long)sevCount, (unsigned long)st.powerUps);
   slogc("  Futasido: %lu ora, szabad memoria: %lu bajt (legkisebb: %lu, legnagyobb blokk: %lu)\n", uptimeHours(),
         (unsigned long)memFree(), (unsigned long)memMinFree(), (unsigned long)memBlock());
   {
@@ -2122,13 +2265,6 @@ bool statusAllowed() {   // a soros kiírások legfeljebb STATUS_MIN_MS időnké
   if (millis() - lastStatus < STATUS_MIN_MS) return false;
   lastStatus = millis();
   return true;
-}
-
-void handleRemoteTrigger() {   // weboldal / Home Assistant: trigger figyelés be / ki (mentve, mint a két rövid nyomás)
-  int8_t r = remoteTrigReq;
-  if (r < 0) return;
-  remoteTrigReq = -1;
-  if ((r == 0) != trigOff) toggleTrigOff();
 }
 
 void handleSerial() {
@@ -2184,6 +2320,9 @@ bool loadSettings() {   // NVS: trigger tiltás, mentett hiba, állapotfigyelés
   if (ok) {
     trigOff = prefs.getBool("trigOff", false);
     storedFault = prefs.getUChar("fault", 0);
+    sevFault = prefs.getUChar("sev", F_NONE);
+    sevCount = prefs.getUInt("sevCnt", 0);
+    if (sevFault != F_DC && sevFault != F_RAIL) sevFault = F_NONE;
     if (prefs.getBytes("stats", &st, sizeof st) != sizeof st || st.ver != STATS_VER) {
       memset(&st, 0, sizeof st);
       st.ver = STATS_VER;
@@ -2200,6 +2339,7 @@ bool loadSettings() {   // NVS: trigger tiltás, mentett hiba, állapotfigyelés
 void initInputs() {
   pinMode(PIN_BTN,  INPUT_PULLUP);
   pinMode(PIN_TRIG, INPUT_PULLUP);
+  if (RAIL_MONITOR) { pinMode(PIN_RAIL_L, INPUT_PULLUP); pinMode(PIN_RAIL_R, INPUT_PULLUP); }
   if (SPEAKER_PROTECT) pinMode(PIN_DC, INPUT_PULLUP);   // a külső 47k mellett: bekötés nélkül sincs hamis DC
   if (MAINS_CHECK) {
     pinMode(PIN_FB1, INPUT);   // külső 43k felhúzó
@@ -2257,6 +2397,9 @@ void setup() {
   slogc("TRIGGER: %s, %s; halozatfigyeles: %s\n", trig.stable == LOW ? "aktiv" : "nincs",
         trigOff ? "TILTVA" : "engedelyezve", MAINS_CHECK ? "BE" : "KI");
   if (!nvsOk) slogc("FIGYELEM: NVS hiba, alapertelmezett beallitasok\n");
+  if (sevFault != F_NONE)
+    slogc("MENTETT %s: bekapcsolas csak a fizikai gombbal (trigger figyeles: %s)\n",
+          sevFault == F_DC ? "DC HIBA A HANGSZOROKIMENETEN" : "EROSITO-TAP HIBA", trigOff ? "KI" : "BE");
   if (memRestarted) {
     slogc("Memoria miatti ujrainditas utan (%s, %lu. egymas utan)%s\n", memReasonName(memReason), (unsigned long)(memInfo & 0xFF),
           memWasOn ? ": a relek visszakapcsolnak" : "");
@@ -2267,6 +2410,7 @@ void setup() {
   netStart();
   netEvent("boot", "Indulás: %s%s", resetName(rr), powerHold ? ", áramszünet utáni várakozás" : "");
   if (memRestarted) netEvent("warning", "Memória miatti újraindítás: %s", memReasonName(memReason));
+  if (sevFault != F_NONE) netEvent("fault", "Mentett %s induláskor: bekapcsolás csak a gombbal", sevFault == F_DC ? "DC hiba" : "tápfeszültség-hiba");
   checkWarnings();
   if (lastWarnCount > 0) {
     char w[120];
@@ -2294,73 +2438,7 @@ void setup() {
   }
 }
 
-// ======================================================================= Fő ciklus
-void handleFaultBlink(unsigned long now, bool btnChanged) {   // hibavillogás: a bemenetek nem számítanak
-  if (mainsLost()) {   // bemenet-hiba alatt (relék még BE) is azonnal KI
-    setState(false, "halozatkieses hiba alatt");
-    slogc("!!! HALOZATKIESES hiba alatt: relek AZONNAL KI\n");
-  }
-  if (btnChanged) lastShortRel = now;
-  remoteOnReq = remoteOffReq = false;   // hiba alatt a távoli parancs elvész
-  if (now - faultStart >= FAULT_BLINK_MS) endFault();
-}
-
-void endPowerHold() {
-  powerHold = false;
-  netStateDirty = true;
-  holdClear();
-  resyncInputs();
-  slogc("Aramszunet utani varakozas vege\n");
-  if (!lockoutPending && !autoPaused() && !manualWait && TRIGGER_ON_BOOT && !trigOff && trig.stable == LOW)
-    switchOn("aktiv trigger aramszunet utan", false);
-}
-
-void handlePowerHold(unsigned long now, bool btnChanged) {   // áramszünet utáni várakozás: trigger hatástalan, kézi bekapcsolás egyszer
-  if (timeLeft(holdStart, holdDur) == 0) { endPowerHold(); return; }
-  if (now - lastHoldSave >= 1000) {
-    lastHoldSave = now;
-    holdSave(timeLeft(holdStart, holdDur));
-  }
-  if (on) {
-    int mf = mainsFault();
-    if (mf != F_NONE) startFault(IN_FB1, mf);
-    dcCheck();
-  }
-  if (!faultActive) holdButton(now, btnChanged);
-  handleRemote(true);
-  processPendingOn(true);
-}
-
-void handleNormal(bool btnChanged, bool trigChanged) {
-  int mf = mainsFault();
-  if (mf != F_NONE && (on || !faultHold)) startFault(IN_FB1, mf);
-  dcCheck();
-  if (!faultActive && !faultHold) checkInputFaults();
-  if (!faultActive) buttonLogic(btnChanged);
-  handleRemote(false);
-  if (!faultActive && trigChanged && !trigOff) triggerEdge();
-  processPendingOn(false);
-  if (!faultActive && lockoutPending && lockoutLeft() == 0) endLockout();
-  if (faultStreak && !faultActive) {   // a sorozat csak akkor nullázódik, ha a bemenetek közben is nyugodtak (KI relénél is figyelve)
-    if (checkFault(IN_BTN) != F_NONE || (!trigOff && checkFault(IN_TRIG) != F_NONE)) faultQuietT = millis();
-  }
-  if (faultStreak && !faultActive && !lockoutPending && millis() - faultQuietT >= FAULT_STREAK_RESET_MS) {
-    bool wasPaused = autoPaused();   // FAULT_STREAK_RESET_MS hibamentes idő: a sorozat nullázódik
-    faultStreak = 0;
-    slog("Hibasorozat nullazva (%lu s hibamentes)\n", FAULT_STREAK_RESET_MS / 1000);
-    if (wasPaused && !autoPaused() && AUTO_ON_AFTER_FAULT && !on && !trigOff && trig.stable == LOW && !manualWait)
-      switchOn("aktiv trigger, ismetlodo hiba utan stabil", false);
-  }
-  if (lossStreak && !faultActive && millis() - lossLastT >= FAULT_STREAK_RESET_MS) {
-    bool wasPaused = autoPaused();
-    lossStreak = 0;
-    slog("Halozatkieses-sorozat nullazva (%lu s kieses nelkul)\n", FAULT_STREAK_RESET_MS / 1000);
-    if (wasPaused && !autoPaused() && !lockoutPending && !manualWait && !on && !trigOff && trig.stable == LOW)
-      switchOn("aktiv trigger, sorozatos kieses utan", false);
-  }
-}
-
-// ---- Memória-őr: másodpercenként; figyelmeztetés a statsWarnings-ban, itt a kritikus és a vészhelyzeti szint ----
+// ======================================================================= Memória-őr (másodpercenként; a figyelmeztetés a statsWarnings-ban, itt a kritikus és a vészhelyzeti szint)
 unsigned long memLastCheck = 0, memCritSince = 0, memEmergSince = 0, memOkSince = 0, netRecoverT = 0;
 bool memCrit = false, memEmerg = false, netRecoverDone = false, memWaitLogged = false, memLimitLogged = false;
 
@@ -2431,6 +2509,74 @@ void memGuard(unsigned long now) {
   memWaitLogged = true;
 }
 
+// ======================================================================= Fő ciklus
+void handleFaultBlink(unsigned long now, bool btnChanged) {   // hibavillogás: a bemenetek nem számítanak
+  if (mainsLost()) {   // bemenet-hiba alatt (relék még BE) is azonnal KI
+    setState(false, "halozatkieses hiba alatt");
+    slogc("!!! HALOZATKIESES hiba alatt: relek AZONNAL KI\n");
+  }
+  if (btnChanged) lastShortRel = now;
+  remoteOnReq = remoteOffReq = false;   // hiba alatt a távoli parancs elvész
+  if (now - faultStart >= FAULT_BLINK_MS) endFault();
+}
+
+void endPowerHold() {
+  powerHold = false;
+  netStateDirty = true;
+  holdClear();
+  resyncInputs();
+  slogc("Aramszunet utani varakozas vege\n");
+  if (!lockoutPending && !autoPaused() && !manualWait && TRIGGER_ON_BOOT && !trigOff && trig.stable == LOW)
+    switchOn("aktiv trigger aramszunet utan", false);
+}
+
+void handlePowerHold(unsigned long now, bool btnChanged) {   // áramszünet utáni várakozás: trigger hatástalan, kézi bekapcsolás egyszer
+  if (timeLeft(holdStart, holdDur) == 0) { endPowerHold(); return; }
+  if (now - lastHoldSave >= 1000) {
+    lastHoldSave = now;
+    holdSave(timeLeft(holdStart, holdDur));
+  }
+  if (on) {
+    int mf = mainsFault();
+    if (mf != F_NONE) startFault(IN_FB1, mf);
+    dcCheck();
+    railCheck();
+  }
+  if (!faultActive) holdButton(now, btnChanged);
+  handleRemote(true);
+  processPendingOn(true);
+}
+
+void handleNormal(bool btnChanged, bool trigChanged) {
+  int mf = mainsFault();
+  if (mf != F_NONE && (on || !faultHold)) startFault(IN_FB1, mf);
+  dcCheck();
+  railCheck();
+  if (!faultActive && !faultHold) checkInputFaults();
+  if (!faultActive) buttonLogic(btnChanged);
+  handleRemote(false);
+  if (!faultActive && trigChanged && !trigOff) triggerEdge();
+  processPendingOn(false);
+  if (!faultActive && lockoutPending && lockoutLeft() == 0) endLockout();
+  if (faultStreak && !faultActive) {   // a sorozat csak akkor nullázódik, ha a bemenetek közben is nyugodtak (KI relénél is figyelve)
+    if (checkFault(IN_BTN) != F_NONE || (!trigOff && checkFault(IN_TRIG) != F_NONE)) faultQuietT = millis();
+  }
+  if (faultStreak && !faultActive && !lockoutPending && millis() - faultQuietT >= FAULT_STREAK_RESET_MS) {
+    bool wasPaused = autoPaused();   // FAULT_STREAK_RESET_MS hibamentes idő: a sorozat nullázódik
+    faultStreak = 0;
+    slog("Hibasorozat nullazva (%lu s hibamentes)\n", FAULT_STREAK_RESET_MS / 1000);
+    if (wasPaused && !autoPaused() && AUTO_ON_AFTER_FAULT && !on && !trigOff && trig.stable == LOW && !manualWait)
+      switchOn("aktiv trigger, ismetlodo hiba utan stabil", false);
+  }
+  if (lossStreak && !faultActive && millis() - lossLastT >= FAULT_STREAK_RESET_MS) {
+    bool wasPaused = autoPaused();
+    lossStreak = 0;
+    slog("Halozatkieses-sorozat nullazva (%lu s kieses nelkul)\n", FAULT_STREAK_RESET_MS / 1000);
+    if (wasPaused && !autoPaused() && !lockoutPending && !manualWait && !on && !trigOff && trig.stable == LOW)
+      switchOn("aktiv trigger, sorozatos kieses utan", false);
+  }
+}
+
 void handleStatsTimer(unsigned long now) {   // halasztott mentés (STATS_MIN_GAP_MS), bekapcsolva óránként mentés
   if (stDirty && !on && now - stLastSave >= STATS_MIN_GAP_MS) statsSave();   // bekapcsolva a kikapcsolás / az óránkénti mentés viszi
   if (!on || now - stLastSave < STATS_SAVE_MS) return;
@@ -2449,6 +2595,7 @@ void loop() {
   bool trigChanged = updateInput(IN_TRIG);
   mainsUpdate();
   dcUpdate();
+  railUpdate();
   if (rl2On && !rl2Settled && now - rl2Time >= RL2_MIN_ON_MS) rl2Settled = true;   // letelt állapotok rögzítése:
   if (rl2On && !spkReady && now - rl2Time >= SPK_DELAY_MS) spkReady = true;
   if (minOffActive && !on && now - offTime >= MIN_OFF_MS) minOffActive = false;     // régi időbélyeg nem zavarhat be
