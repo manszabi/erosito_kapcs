@@ -60,9 +60,12 @@ Ha a nyers `Info.plist`-et szerkeszted, ugyanez XML-ben:
 ## Használat
 
 - **Be / Ki:** ugyanazok a szabályok, mint a gombnál: 5 s minimális kikapcsolt idő, az RL2 2 s-os minimuma, hiba utáni tiltás; az áramszünet utáni 2 perces várakozás alatt egyszer kapcsolható be.
+- **Mentett DC / tápfeszültség-hiba** (hangszóróvédős firmware-rel): a „Be” gomb letiltva, piros figyelmeztetés jelzi, hogy bekapcsolni csak az erősítő fizikai gombjával lehet (ha mégis érkezne parancs, az erősítő elutasítja, és az app 8 s-ig kiírja az okát). A „Ki” és a trigger figyelés kapcsolója működik.
+- **Állapot sorai:** trigger, mentett súlyos hiba, NTC áthidalás, hangszórók (csatlakoztatva / leválasztva), DC a kimeneten, erősítő táp (bal / jobb), áramszünet utáni várakozás, hiba, figyelmeztetés, statisztika, WiFi, IP. A hangszóró- és tápsorok csak hangszóróvédős firmware-nél (`AMP_PROTECTION true`) látszanak.
 - **Trigger figyelés:** be- és kikapcsolás, az ESP elmenti.
 - **Az erősítő IP-címe** (fogaskerék → „Az erősítő IP-címe”): fix IP vagy üresen DHCP; hibás beállításnál az ESP DHCP-t használ. Fix IP mentése után az app az új címre vált.
 - **Állapot:** 2 s-onként frissül, amíg az app előtérben van; lehúzással azonnal frissíthető.
 - **Keresés:** Bonjourral (ha az ESP mDNS-e működik) és a telefon saját /24 hálózatának végigpróbálásával (`/api/id`), így mDNS nélkül is megtalálja (kb. 10 s).
 - **Nem találja?** A telefon és az erősítő ugyanazon a WiFi-hálózaton legyen (vendéghálózat vagy kliens-elszigetelés esetén nem működik). Kézzel megadható az IP-cím (a soros `s` parancs kiírja) vagy az `erosito.local` név (ez csak működő mDNS-sel).
+- **„Hibás jelszó” a hálózati beállítások törlése után:** a gombos (5–8 s) vagy a soros `W` törlés a weboldal jelszavát is visszaállítja az alapértékre (`AP_PASS`, alapból `erosito123`); a fogaskeréknél add meg újra.
 - A kapcsolat sima HTTP, Basic jelszóval: csak a helyi hálózaton használd.

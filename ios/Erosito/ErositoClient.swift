@@ -34,6 +34,8 @@ struct AmpStatus: Decodable, Sendable {
     var cfgDns: String?
 
     var isOn: Bool { power == "ON" }
+    /// Mentett DC / tápfeszültség-hiba: csak az erősítő fizikai gombja kapcsolhat be
+    var isLatched: Bool { (latched ?? "nincs") != "nincs" && !(latched ?? "").isEmpty }
     var triggerEnabled: Bool { trigEnabled ?? false }
 }
 
@@ -62,6 +64,7 @@ final class ErositoClient {
     private var pollTask: Task<Void, Never>?
     private var failures = 0                    // egymás utáni sikertelen lekérdezések
     private var quietUntil = Date.distantPast   // IP-váltás után az ESP pár másodpercig nem érhető el: ezt nem jelezzük hibaként
+    private var actionErrorUntil = Date.distantPast   // egy parancs hibaüzenete ennyi ideig látszik (a sikeres lekérdezés nem törli)
 
     private let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -119,7 +122,7 @@ final class ErositoClient {
             let decoded = try decoder.decode(AmpStatus.self, from: data)
             guard decoded.power != nil else { throw ClientError.badResponse(200) }   // üres / sérült válasz ne látsszon "Kikapcsolva"-nak
             status = decoded
-            lastError = nil
+            if Date() >= actionErrorUntil { lastError = nil }
             failures = 0
         } catch {
             if Date() < quietUntil { return }
@@ -172,6 +175,7 @@ final class ErositoClient {
             await refresh()
         } catch {
             lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            actionErrorUntil = Date().addingTimeInterval(8)   // pl. "csak a gombbal": ne tűnjön el a következő lekérdezéssel
         }
     }
 
