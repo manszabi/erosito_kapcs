@@ -103,8 +103,8 @@ const int PIN_RAIL_R = D6; // jobb erősítő táp, ugyanígy, 1k soros ellenál
 const int PIN_SPK  = D7;   // hangszórórelék (bal + jobb) tranzisztora, bázis 10k lehúzó C3: GPIO20, S3: GPIO44
 const int PIN_DC   = D0;   // hangszóróvédő: 2 opto (LTV814) közösítve, LOW = DC        C3: GPIO2 (indítási láb: induláskor
                            // HIGH kell - a 47k felhúzó tartja, DC csak bekapcsolt erősítőnél), S3: GPIO1
-const int PIN_TEMP = D8;   // hűtőborda hőkapcsoló (normálisan NYITOTT, melegen zár) a GND-re, LOW = túlmelegedés
-                           // C3: GPIO8 (normál indításnál közömbös: meleg hűtőbordánál is elindul), S3: GPIO7
+const int PIN_TEMP = D8;   // hűtőborda hőkapcsoló(k) a GND-re, 10k felhúzó; TEMP_SWITCH_NC szerint (lent)
+                           // C3: GPIO8 (normál indításnál közömbös, LOW-on is elindul), S3: GPIO7
 #else
 const int PIN_BTN  = D2;   // gomb GND-re, belső felhúzó                                 C3: GPIO4,  S3: GPIO3
 const int PIN_RAIL_L = -1, PIN_RAIL_R = -1, PIN_SPK = -1, PIN_DC = -1, PIN_TEMP = -1;   // nincs használva (D0, D6-D9 szabad)
@@ -130,8 +130,12 @@ const bool          RAIL_MONITOR     = AMP_PROTECTION;   // a program elején: A
 const unsigned long RAIL_FILTER_MS   = 50;       // ennyi ideig tartó állapot számít (brumm, zaj ellen)
 const unsigned long RAIL_START_WAIT_MS = 1000;   // a hangszórók csatlakozásakor ennyit várhat még a tápra
 
-// Hűtőborda-hőkapcsoló (normálisan nyitott, melegen zár; pl. KSD301 NO 70-80 °C)
-const bool          TEMP_MONITOR     = AMP_PROTECTION;   // a program elején: AMP_PROTECTION
+// Hűtőborda-hőkapcsoló (a program elején: AMP_PROTECTION)
+// true:  normálisan ZÁRT (pl. TOMIC AM03-80: 80 °C-on nyit, 65 °C-on zár), a két borda kapcsolója SORBA kötve:
+//        hidegen LOW, melegen (vagy szakadt vezetéknél) HIGH = túlmelegedés; biztonságos irány
+// false: normálisan NYITOTT (pl. KSD301 NO), a kapcsolók PÁRHUZAMOSAN: melegen LOW = túlmelegedés
+const bool          TEMP_SWITCH_NC   = true;
+const bool          TEMP_MONITOR     = AMP_PROTECTION;
 const unsigned long TEMP_FILTER_MS   = 1000;     // ennyi ideig tartó állapot számít (pergés, zaj ellen)
 const unsigned long TEMP_COOL_MS     = 600000UL; // a kapcsoló nyitása után ennyi ideig nincs automatikus (trigger) bekapcsolás
 
@@ -736,16 +740,18 @@ void railUpdate() {   // LOW = az erősítő mindkét tápága rendben; RAIL_FIL
 }
 bool railsOk() { return !RAIL_MONITOR || (rails[0].ok && rails[1].ok); }
 
-void tempUpdate() {   // LOW = a hőkapcsoló zárt (túlmelegedés); TEMP_FILTER_MS szűrés mindkét irányban
+bool tempPinHot() { return digitalRead(PIN_TEMP) == (TEMP_SWITCH_NC ? HIGH : LOW); }   // a hőkapcsoló túlmelegedést jelez
+
+void tempUpdate() {   // TEMP_FILTER_MS szűrés mindkét irányban
   if (!TEMP_MONITOR) return;
   unsigned long now = millis();
-  bool raw = digitalRead(PIN_TEMP) == LOW;
+  bool raw = tempPinHot();
   if (raw != tempRaw) { tempRaw = raw; tempRawT = now; }
   if (raw != tempHot && now - tempRawT >= TEMP_FILTER_MS) {
     tempHot = raw;
     netStateDirty = true;
-    if (!tempHot) { tempCooling = true; tempCoolT = now; slog("Hutoborda: a hokapcsolo nyitott, hules %lu s\n", TEMP_COOL_MS / 1000); }
-    else slog("Hutoborda: a hokapcsolo zart (tulmelegedes)\n");
+    if (!tempHot) { tempCooling = true; tempCoolT = now; slog("Hutoborda: lehult, hules meg %lu s\n", TEMP_COOL_MS / 1000); }
+    else slog("Hutoborda: TULMELEGEDES (vagy %s)\n", TEMP_SWITCH_NC ? "szakadt a hokapcsolo vezeteke" : "zarlatos a hokapcsolo vezeteke");
   }
   if (tempCooling && !tempHot && now - tempCoolT >= TEMP_COOL_MS) tempCooling = false;   // rögzítve: túlcsordulás-biztos
 }
@@ -855,7 +861,7 @@ const char *faultName(int f) {
     case F_MAINSOFF:  return "hálózat van kikapcsolt relénél (összehegedt érintkező?)";
     case F_MAINSLOST: return "hálózatkiesés";
     case F_DC:        return "DC a hangszórókimeneten (végfok hiba?)";
-    case F_TEMP:      return "túlmelegedés (hűtőborda hőkapcsoló)";
+    case F_TEMP:      return TEMP_SWITCH_NC ? "túlmelegedés (vagy szakadt hőkapcsoló-vezeték)" : "túlmelegedés (hűtőborda hőkapcsoló)";
     case F_RAIL:      return railFaultMask == 3 ? "nincs tápfeszültség: mindkét erősítő"
                            : railFaultMask == 1 ? "nincs tápfeszültség: bal erősítő" : "nincs tápfeszültség: jobb erősítő";
     default:          return "nincs";
@@ -2762,8 +2768,8 @@ void initInputs() {
   if (RAIL_MONITOR) { pinMode(PIN_RAIL_L, INPUT_PULLUP); pinMode(PIN_RAIL_R, INPUT_PULLUP); }
   if (SPEAKER_PROTECT) pinMode(PIN_DC, INPUT_PULLUP);
   if (TEMP_MONITOR) {
-    pinMode(PIN_TEMP, INPUT_PULLUP);   // hőkapcsoló nélkül is nyitott = rendben
-    tempRaw = tempHot = digitalRead(PIN_TEMP) == LOW;   // induláskor szűrés nélkül: meleg hűtőbordán ne kapcsoljon be
+    pinMode(PIN_TEMP, INPUT_PULLUP);   // NC: bekötés nélkül (nyitott láb) = túlmelegedés, nem kapcsol be
+    tempRaw = tempHot = tempPinHot();   // induláskor szűrés nélkül: meleg hűtőbordán ne kapcsoljon be
     tempRawT = millis();
   }   // a külső 47k mellett: bekötés nélkül sincs hamis DC
   if (MAINS_CHECK) {

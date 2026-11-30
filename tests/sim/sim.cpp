@@ -256,11 +256,13 @@ void step(){
   if(pins[D1] && !prevLed) ledOnCount++; prevLed=pins[D1]; prevRL1=rl1(); prevRL2=rl2();
 }
 void run(unsigned long until){ while(T<until){ loop(); } }
+void tempPin(bool hot){ pins[D8] = (hot != TEMP_SWITCH_NC) ? LOW : HIGH; }   // hűtőborda: NC kapcsoló hidegen LOW, melegen HIGH
 void setBtn(bool down){ pins[PIN_BTN]=down?LOW:HIGH; } void setTrig(bool a){ pins[D3]=a?LOW:HIGH; }
 #include "week.inc"
 int main(int argc,char**argv){
   int sc=atoi(argv[1]);
   if(RAIL_MONITOR){ railPinL=PIN_RAIL_L; railPinR=PIN_RAIL_R; }
+  if(TEMP_MONITOR) tempPin(false);
   if(sc==68) return weekMain(argc,argv);
   pins[PIN_BTN]=HIGH; pins[D3]=HIGH;
   if(sc==1){ puts("== S1: POWERON, trigger aktiv -> 120 s varakozas, LED felvillan, gomb hatastalan");
@@ -643,18 +645,19 @@ int main(int argc,char**argv){
     auto runTo=[&](unsigned long t){ while(T<t) loop(); };
     auto press=[&]{ setBtn(true); runTo(T+700); setBtn(false); runTo(T+3500); };
 #if AMP_PROTECTION
-    if(argc>2 && argv[2][0]=='B'){ pins[D8]=LOW; rr=ESP_RST_EXT; setTrig(true); setup(); runTo(10000);
+    if(argc>2 && argv[2][0]=='B'){ tempPin(true); rr=ESP_RST_EXT; setTrig(true); setup(); runTo(10000);
       ok(!rl1() && tempHot, "meleg hutobordaval indul: aktiv triggerre sem kapcsol be"); press(); ok(!rl1(), "gombbal sem");
-      pins[D8]=HIGH; runTo(T+2000); ok(tempCooling && !rl1(), "kihult a kapcsolo: hulesi ido");
+      tempPin(false); runTo(T+2000); ok(tempCooling && !rl1(), "kihult a kapcsolo: hulesi ido");
       press(); ok(rl1(), "hules alatt gombbal bekapcsolhato");
+      if(TEMP_SWITCH_NC){ pins[D8]=HIGH; runTo(T+1500); ok(!rl1() && lastFault==F_TEMP, "NC: szakadt hokapcsolo-vezetek (HIGH) = tulmelegedes, KI"); }
       printf("73B: %s (%d hiba)\n", fails?"BUKOTT":"RENDBEN", fails); return fails; }
     rr=ESP_RST_EXT; setTrig(true); setup();
 #if NET_ENABLED
     netInit();
 #endif
     runTo(8000); ok(rl1() && spk(), "aktiv triggerre BE");
-    pins[D8]=LOW; runTo(T+800); pins[D8]=HIGH; runTo(T+2000); ok(rl1() && spk() && !faultActive && !tempHot, "0,8 s zaras: nincs hatasa (1 s szures)");
-    pins[D8]=LOW; unsigned long tz=T, toff=0; while(T<tz+1200){ loop(); if(!rl1() && !toff) toff=T; }
+    tempPin(true); runTo(T+800); tempPin(false); runTo(T+2000); ok(rl1() && spk() && !faultActive && !tempHot, "0,8 s zaras: nincs hatasa (1 s szures)");
+    tempPin(true); unsigned long tz=T, toff=0; while(T<tz+1200){ loop(); if(!rl1() && !toff) toff=T; }
     ok(toff && toff-tz>=1000 && toff-tz<=1010 && !spk() && lastFault==F_TEMP && tempHot, "tartos zaras: 1 s utan hangszorok es relek KI");
     ok(sevFault==F_NONE && faultStreak==0 && !trigOff, "nem sulyos hiba: nem mentett, nem hibasorozat, trigger figyeles marad");
 #if NET_ENABLED
@@ -666,13 +669,13 @@ int main(int argc,char**argv){
     nvsStr["webPass"]="admin1234"; ncfg.webPass[0]=0; strcpy(ncfg.webPass,"admin1234");
     httpReq("/api/power",{{"state","on"}},"admin1234"); ok(lastCode==409 && lastBody.find("hűtőborda")!=std::string::npos, "melegen az app BE kerese: 409 + indok");
 #endif
-    pins[D8]=HIGH; unsigned long topen=T; runTo(T+1500); ok(!tempHot && tempCooling, "nyitott: 10 perc hulesi ido");
+    tempPin(false); unsigned long topen=T; runTo(T+1500); ok(!tempHot && tempCooling, "nyitott: 10 perc hulesi ido");
 #if NET_ENABLED
     { char js[1800]; buildState(js,sizeof js,true); ok(strstr(js,"\"temp\":\"OFF\"") && !strstr(js,"\"temp_cool_s\":0,"), "allapot JSON: temp OFF, hulesi ido > 0"); }
 #endif
     setTrig(false); runTo(T+500); setTrig(true); runTo(T+60000); ok(!rl1(), "hules alatt aktiv trigger (uj el is): nem kapcsol be");
     runTo(topen+1000+600000+3000); ok(rl1() && !tempCooling, "10 perc hules utan aktiv triggerre visszakapcsol");
-    pins[D8]=LOW; runTo(T+1500); ok(!rl1(), "ujra tulmelegedes: KI"); pins[D8]=HIGH; runTo(T+30000);
+    tempPin(true); runTo(T+1500); ok(!rl1(), "ujra tulmelegedes: KI"); tempPin(false); runTo(T+30000);
     press(); ok(rl1(), "hules alatt gombbal bekapcsolhato (kezi)");
     press(); runTo(T+700000); ok(!rl1(), "gombbal kikapcsolva: a hules vege utan sem kapcsol vissza magatol");
 #else

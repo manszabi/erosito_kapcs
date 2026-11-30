@@ -28,7 +28,7 @@ A program elején négy kapcsoló van:
 | D5 | 7 | 6 | RL2 tranzisztor | ugyanaz |
 | D6 | 21 | 43 | Jobb erősítő táp: ugyanígy, 1k soros ellenállással (TX láb) | szabad |
 | D7 | 20 | 44 | Hangszórórelék (bal + jobb) tranzisztora | szabad |
-| D8 | 8 | 7 | Hűtőborda-hőkapcsoló (normálisan nyitott) a GND-re, LOW = túlmelegedés (belső felhúzó + 10k külső ajánlott, 100 nF) | szabad |
+| D8 | 8 | 7 | Hűtőborda-hőkapcsolók (2 db NC, sorban) a GND-re, 10k felhúzó, 100 nF; HIGH = túlmelegedés / szakadás | szabad |
 | D9 | 9 | 8 | **Gomb** a GND-re (felhúzó); C3-on a BOOT gombbal párhuzamos: induláskor nyomva letöltő mód | szabad |
 | D10 | 10 | 9 | RL1 tranzisztor | ugyanaz |
 
@@ -36,7 +36,7 @@ A program elején négy kapcsoló van:
 
 A relé-tranzisztorok bázisán legyen lehúzó ellenállás, hogy reset alatt ne kattanjanak be.
 
-**Indítási lábak (C3):** a D0 (GPIO2) induláskor HIGH kell legyen – a DC-érzékelő 47k felhúzója ezt biztosítja (bekapcsolatlan erősítőnél az optók nem vezetnek). A D8 (GPIO8) normál indításnál közömbös, a D9 (GPIO9) a BOOT gomb. Ezért került a hőkapcsoló a D8-ra és a DC-érzékelő a D0-ra. Az S3-on ilyen megkötés nincs ezeken a lábakon.
+**Indítási lábak (C3):** a D0 (GPIO2) induláskor HIGH kell legyen – a DC-érzékelő 47k felhúzója ezt biztosítja (bekapcsolatlan erősítőnél az optók nem vezetnek). A D8 (GPIO8) normál indításnál közömbös (az NC hőkapcsoló LOW-on tartja, a program így is rendben indul), a D9 (GPIO9) a BOOT gomb. Ezért került a hőkapcsoló a D8-ra és a DC-érzékelő a D0-ra. **Kézi letöltő mód** (BOOT + RESET) C3-on csak akkor működik, ha a GPIO8 HIGH: ha a gombos mentésre lenne szükség, előtte húzd le a hőkapcsoló csatlakozóját. A szokásos USB-s feltöltést ez valószínűleg nem zavarja (ott a chip USB-n keresztül lép letöltő módba), de ezt nem ellenőriztem. Az S3-on ilyen megkötés nincs ezeken a lábakon.
 
 **XIAO ESP32-S3:** a WiFi-hez csatlakoztasd a mellékelt külső antennát; a két mag miatt a WiFi és a vezérlés külön magon fut. A WiFi adóteljesítménye C3-on 8,5 dBm, S3-on 15 dBm.
 
@@ -121,14 +121,15 @@ Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik 
 
 ```
  3V3 ──[10k]──┬── D8 ──[100 nF]── GND
-              └── hőkapcsoló (normálisan NYITOTT, melegen zár) ── GND
+              └── AM03-80 (bal borda) ── AM03-80 (jobb borda) ── GND      (NC, sorba kötve)
 ```
 
-- Normálisan nyitott (melegedéskor záró) bimetál hőkapcsoló, pl. KSD301 / KSD9700 „NO” változat, 70–80 °C, a hűtőbordára csavarozva (mindkét csatorna bordájára egy-egy, párhuzamosan). Nyitott kapcsolónál a láb HIGH, így induláskor sem zavar.
-- **Túlmelegedés** (1 s-nál tovább zárt): a hangszórók és a relék azonnal KI, hibajelzés (LED, napló, weboldal, app, Home Assistant „Hűtőborda” érzékelő). Nem súlyos hiba: nem mentődik, a trigger figyelés marad, a hibasorozatba nem számít.
-- Amíg zárva van, **semmi** nem kapcsolhat be (gomb, trigger, app – HTTP 409 + üzenet).
-- A kapcsoló nyitása után **10 perc hűlési idő** (`TEMP_COOL_MS`): ezalatt csak kézzel (gomb, app, weboldal) kapcsolható be; utána, ha a túlmelegedés kapcsolta ki és a trigger aktív, magától visszakapcsol.
-- Ha induláskor már zárva van (meleg borda), nem kapcsol be.
+- **TOMIC AM03-80** (hestore: prod_10032241): normálisan zárt bimetál hőkapcsoló, 80 °C-on nyit, 65 °C-on zár vissza (±5 °C), csatornánként egy a hűtőbordán, a kettő sorba kötve. Hidegen a D8 LOW; ha bármelyik borda túlmelegszik, **vagy elszakad a vezeték / lejön a csatlakozó**, HIGH = túlmelegedés (biztonságos irány: bekötetlen kapcsolóval sem kapcsol be).
+- A programban: `TEMP_SWITCH_NC = true` (alapérték). Normálisan nyitott (NO, pl. KSD301 NO) kapcsolóhoz `false`, akkor a kapcsolók párhuzamosan, és melegen LOW a túlmelegedés.
+- **Túlmelegedés** (1 s-nál tovább fennáll): a hangszórók és a relék azonnal KI, hibajelzés (LED, napló, weboldal, app, Home Assistant „Hűtőborda” érzékelő). Nem súlyos hiba: nem mentődik, a trigger figyelés marad, a hibasorozatba nem számít.
+- Amíg fennáll, **semmi** nem kapcsolhat be (gomb, trigger, app – HTTP 409 + üzenet).
+- A lehűlés (a kapcsoló visszazárása) után **10 perc hűlési idő** (`TEMP_COOL_MS`): ezalatt csak kézzel (gomb, app, weboldal) kapcsolható be; utána, ha a túlmelegedés kapcsolta ki és a trigger aktív, magától visszakapcsol.
+- Ha induláskor már meleg a borda (vagy nincs bekötve a kapcsoló), nem kapcsol be.
 
 ## Súlyos hiba (DC a kimeneten, erősítő-táp hiba)
 
