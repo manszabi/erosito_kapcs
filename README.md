@@ -9,15 +9,18 @@ Toroidtrafós erősítő be- és kikapcsolása gombbal vagy 12 V-os triggerrel, 
 
 A program a XIAO D-lábneveit használja, így a bekötés **mindkét lapon azonos**; a GPIO-számot a kiválasztott alaplap határozza meg.
 
-A program elején két kapcsoló van:
+A program elején négy kapcsoló van:
 
 ```cpp
 #define HOME_ASSISTANT true   // WiFi, weboldal, MQTT
-#define AMP_PROTECTION true   // hangszóróvédő (DC-érzékelő, hangszórórelé) + erősítő-tápfigyelés, új lábkiosztás
+#define AMP_PROTECTION true   // hangszóróvédő, erősítő-tápfigyelés, hűtőborda-hőkapcsoló, új lábkiosztás
+#define WIFI_OTA       true   // WiFi-s frissítés: HOME_ASSISTANT mellett a weboldalról, nélküle a szerviz-AP-n
+#define EVENT_LOG      true   // eseménynapló a szerviz-AP-n (csak HOME_ASSISTANT false mellett)
 ```
 
 | Láb | C3 GPIO | S3 GPIO | `AMP_PROTECTION true` | `AMP_PROTECTION false` (régi kiosztás) |
 |---|---|---|---|---|
+| D0 | 2 | 1 | Hangszóróvédő: 2 optó (bal, jobb) közösítve, LOW = DC (47k felhúzó, 100 nF) | szabad |
 | D1 | 3 | 2 | LED (tranzisztorral, HIGH = világít) | ugyanaz |
 | D2 | 4 | 3 | Bal erősítő táp: 2 optó (+/− ág) sorban, LOW = rendben | **Gomb** a GND-re (belső felhúzó) |
 | D3 | 5 | 4 | Trigger optó, LOW = aktív (10k felhúzó) | ugyanaz |
@@ -25,13 +28,15 @@ A program elején két kapcsoló van:
 | D5 | 7 | 6 | RL2 tranzisztor | ugyanaz |
 | D6 | 21 | 43 | Jobb erősítő táp: ugyanígy, 1k soros ellenállással (TX láb) | szabad |
 | D7 | 20 | 44 | Hangszórórelék (bal + jobb) tranzisztora | szabad |
-| D8 | 8 | 7 | Hangszóróvédő: 2 optó (bal, jobb) közösítve, LOW = DC (47k felhúzó, 100 nF) | szabad |
+| D8 | 8 | 7 | Hűtőborda-hőkapcsoló (normálisan nyitott) a GND-re, LOW = túlmelegedés (belső felhúzó + 10k külső ajánlott, 100 nF) | szabad |
 | D9 | 9 | 8 | **Gomb** a GND-re (felhúzó); C3-on a BOOT gombbal párhuzamos: induláskor nyomva letöltő mód | szabad |
 | D10 | 10 | 9 | RL1 tranzisztor | ugyanaz |
 
-`AMP_PROTECTION false` esetén a hangszóróvédő és a tápfigyelés programrészei nem működnek (a D6–D9 lábakat a program nem használja), a webes / app / Home Assistant felület nem mutatja őket; minden más (relék, trigger, hálózatfigyelés, hibakezelés, hálózat) ugyanaz.
+`AMP_PROTECTION false` esetén a hangszóróvédő és a tápfigyelés programrészei nem működnek (a D0 és a D6–D9 lábakat a program nem használja, a hűtőborda-figyelés sincs), a webes / app / Home Assistant felület nem mutatja őket; minden más (relék, trigger, hálózatfigyelés, hibakezelés, hálózat) ugyanaz.
 
 A relé-tranzisztorok bázisán legyen lehúzó ellenállás, hogy reset alatt ne kattanjanak be.
+
+**Indítási lábak (C3):** a D0 (GPIO2) induláskor HIGH kell legyen – a DC-érzékelő 47k felhúzója ezt biztosítja (bekapcsolatlan erősítőnél az optók nem vezetnek). A D8 (GPIO8) normál indításnál közömbös, a D9 (GPIO9) a BOOT gomb. Ezért került a hőkapcsoló a D8-ra és a DC-érzékelő a D0-ra. Az S3-on ilyen megkötés nincs ezeken a lábakon.
 
 **XIAO ESP32-S3:** a WiFi-hez csatlakoztasd a mellékelt külső antennát; a két mag miatt a WiFi és a vezérlés külön magon fut. A WiFi adóteljesítménye C3-on 8,5 dBm, S3-on 15 dBm.
 
@@ -63,14 +68,14 @@ DC-érzékelő csatornánként (LTV814 / PC814: AC-bemenetű optó, mindkét pol
                                  │
  erősítő föld ───────────────────┴──────── LTV814 2
 
- 3V3 ──[47k]──┬── D8 ──[100 nF]── GND       D7 ──[470]──┬── B (NPN, pl. BC337)
+ 3V3 ──[47k]──┬── D0 ──[100 nF]── GND       D7 ──[470]──┬── B (NPN, pl. BC337)
               ├── LTV814 4 (bal)                         └─[10k]── GND
               └── LTV814 4 (jobb)            C ── hangszórórelék tekercse (+ dióda tekercsenként) ── relétáp
    LTV814 3 (mindkettő) ── ESP GND           E ── GND
 ```
 
 - Szűrő: 22k × 47 µF ≈ 0,15 Hz; zene (20 Hz-en teljes kivezérlés is) nem kapcsol le, a tápra ragadt kimenet (±36 V) kb. 35–50 ms alatt jelez, a program szűrésével együtt kb. 60–70 ms alatt válnak le a hangszórók. DC-küszöb a 47k felhúzóval (és a belső felhúzóval) tipikusan kb. 3,5 V, a leggyengébb LTV814-gyel kb. 13 V (LTV-814A-val kb. 6 V).
-- A két optó kimenete közösítve: bármelyik csatornán DC = LOW. A D8 C3-on indítási láb, ezért a felhúzó kötelező, és induláskor nem lehet LOW (bekapcsolatlan erősítőnél az optók nem vezetnek).
+- A két optó kimenete közösítve: bármelyik csatornán DC = LOW. A D0 C3-on indítási láb (GPIO2), ezért a felhúzó kötelező, és induláskor nem lehet LOW (bekapcsolatlan erősítőnél az optók nem vezetnek).
 - Hangszórórelé: Finder 40.52 (8 A, DPDT), csatornánként egy. ±36 V-on egy érintkező kb. 3 A DC-t szakít meg biztosan, két sorba kötött érintkező 8 A-t (adatlap, H 40 görbe); ±35 V fölött a soros bekötést az Elliott Sound Products is javasolja. Elengedett relénél a hangszóró a földre záródik (ív esetén is védve marad):
 
   ```
@@ -110,6 +115,21 @@ Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik 
 - **`AMP_PROTECTION false`, amíg a hangszóróvédő és a tápfigyelés nincs bekötve** (különben a hangszórók nem csatlakoznak, és minden bekapcsolás tápfeszültség-hibával ér véget).
 - A D6 a soros port TX lába: induláskor az ESP kiír rá, ezért kell az 1k soros ellenállás. A D2 a C3-on szabad láb; az S3-on (GPIO3) csak egy külön beégetett eFuse esetén lenne indítási láb (alapból nem).
 
+## Hűtőborda-hőkapcsoló
+
+*Csak `AMP_PROTECTION true` mellett (vele együtt kapcsol ki).*
+
+```
+ 3V3 ──[10k]──┬── D8 ──[100 nF]── GND
+              └── hőkapcsoló (normálisan NYITOTT, melegen zár) ── GND
+```
+
+- Normálisan nyitott (melegedéskor záró) bimetál hőkapcsoló, pl. KSD301 / KSD9700 „NO” változat, 70–80 °C, a hűtőbordára csavarozva (mindkét csatorna bordájára egy-egy, párhuzamosan). Nyitott kapcsolónál a láb HIGH, így induláskor sem zavar.
+- **Túlmelegedés** (1 s-nál tovább zárt): a hangszórók és a relék azonnal KI, hibajelzés (LED, napló, weboldal, app, Home Assistant „Hűtőborda” érzékelő). Nem súlyos hiba: nem mentődik, a trigger figyelés marad, a hibasorozatba nem számít.
+- Amíg zárva van, **semmi** nem kapcsolhat be (gomb, trigger, app – HTTP 409 + üzenet).
+- A kapcsoló nyitása után **10 perc hűlési idő** (`TEMP_COOL_MS`): ezalatt csak kézzel (gomb, app, weboldal) kapcsolható be; utána, ha a túlmelegedés kapcsolta ki és a trigger aktív, magától visszakapcsol.
+- Ha induláskor már zárva van (meleg borda), nem kapcsol be.
+
 ## Súlyos hiba (DC a kimeneten, erősítő-táp hiba)
 
 *A hibát a hangszóróvédő és a tápfigyelés jelzi (`AMP_PROTECTION true`); egy korábban mentett hiba a kapcsoló állásától függetlenül a gombbal nyugtázható.*
@@ -126,7 +146,9 @@ Felügyelet nélkül sem kapcsolhat vissza az erősítő:
 ## Kezelés
 
 - **Gomb, hosszú nyomás (0,4–5 s), elengedéskor:** be / ki.
-- **Gomb, 5–8 s nyomás, majd elengedés:** a hálózati beállítások törlése (WiFi, MQTT, fix IP, weboldal-jelszó; mint a soros `W`). 5 s-nál a LED gyorsan villogni kezd: ekkor kell elengedni. Utána a `secrets.h` WiFi-jével csatlakozik, vagy 30 s múlva AP módba lép (`Erosito-XXXX`, http://192.168.4.1). A relék, a trigger tiltás, a statisztika és a mentett hibák megmaradnak.
+- **Gomb, 5–8 s nyomás, majd elengedés:** 5 s-nál a LED gyorsan villogni kezd: ekkor kell elengedni.
+  - `HOME_ASSISTANT true`: a hálózati beállítások törlése (WiFi, MQTT, fix IP, weboldal-jelszó; mint a soros `W`). Utána a `secrets.h` WiFi-jével csatlakozik, vagy 30 s múlva AP módba lép (`Erosito-XXXX`, http://192.168.4.1). A relék, a trigger tiltás, a statisztika és a mentett hibák megmaradnak.
+  - `HOME_ASSISTANT false`: a **szerviz-AP** indul (frissítés, eseménynapló; lásd lent), ha `WIFI_OTA` vagy `EVENT_LOG` be van kapcsolva.
 - **Gomb, 8 s-nál hosszabb nyomás:** nincs teendő; 10 s-nál beragadt gomb hiba.
 - **Gomb, 2 rövid nyomás:** a trigger tiltása vagy engedélyezése (megmarad újraindítás után is).
 - **Gomb, 3+ rövid nyomás:** hibának számít.
@@ -228,7 +250,8 @@ Ki- és bekapcsolható a program elején: `#define HOME_ASSISTANT true` / `false
 
 Normál üzemben az ESP IP-címén vagy a `http://erosito.local` címen érhető el (a soros `s` parancs kiírja az IP-t és az mDNS állapotát). Ha a core-ban nincs `ESPmDNS` (pl. 4.0.0 / ESP-IDF 6), a program beépített mDNS-válaszolót használ. Felhasználó: `admin`, jelszó: alapból az AP jelszava, a weboldalon módosítható (legalább 8 karakter).
 
-- **Állapot** (2 s-onként frissül): be / ki, RL2, trigger, várakozás, hiba, figyelmeztetés, számlálók, optó, WiFi, IP, MQTT.
+- **Állapot** (2 s-onként frissül): be / ki, RL2, trigger, várakozás, hiba, figyelmeztetés, hűtőborda, számlálók, optó, WiFi, IP, MQTT, firmware-verzió.
+- **Firmware frissítése** (`WIFI_OTA`): lásd „Firmware-frissítés WiFi-n”.
 - **Vezérlés:** Bekapcsolás / Kikapcsolás (ugyanazok a szabályok, mint a gombnál), Trigger figyelés be / ki (mentve, mint a két rövid gombnyomás).
 - **Beállítások:** WiFi név és jelszó, MQTT cím, felhasználó és jelszó, weboldal jelszó. Az üresen hagyott jelszómezők nem változnak; üres MQTT cím = nincs MQTT.
 - **Elfelejtett jelszó:** a soros `W` parancs törli a mentett hálózati beállításokat (vissza a `secrets.h` / AP módhoz).
@@ -240,7 +263,7 @@ A weboldal sima HTTP-n működik: csak a helyi hálózaton használd.
 
 ### iOS-app
 
-Az `ios/` mappában egy egyszerű iPhone-app van (SwiftUI): megkeresi az eszközt a helyi hálózaton (Bonjour, `_erosito._tcp`), be/ki kapcsol, trigger figyelés be/ki, állapot. Mac-en Xcode-dal, Windowsról a GitHub Actions által fordított `.ipa`-val és a Sideloadly-vel telepíthető: `ios/README.md`.
+Az `ios/` mappában egy egyszerű iPhone-app van (SwiftUI): megkeresi az eszközt a helyi hálózaton (Bonjour, `_erosito._tcp`), be/ki kapcsol, trigger figyelés be/ki, állapot (hűtőborda, firmware-verzió is); Siri / Parancsok app / Műveletgomb: „Erősítő bekapcsolása / kikapcsolása / állapota”. Mac-en Xcode-dal, Windowsról a GitHub Actions által fordított `.ipa`-val és a Sideloadly-vel telepíthető: `ios/README.md`.
 
 ### Home Assistant (MQTT, AI-elemzés)
 
@@ -280,11 +303,35 @@ A program hónapokig, évekig megszakítás nélkül futhat:
   - Hurok ellen: 3 egymás utáni memória-újraindítás után csak figyelmeztet; 1 óra zavartalan futás nullázza a számlálót. Újraindulás után esemény megy a Home Assistantnak.
 - a futásidő és az események életkora 64 bites órával számol; a Home Assistant csomag a 10 percnél régebbi eseményt (pl. hosszú MQTT-kimaradás után) nem elemzi.
 
+## Firmware-frissítés WiFi-n (OTA)
+
+*`WIFI_OTA true` mellett.* A `.bin` fájl: Arduino IDE → Vázlat → **Lefordított bináris exportálása** (a sketch mappájában, a `build/...` alatt: `erosito_bekapcs_trigg.ino.bin`).
+
+- **`HOME_ASSISTANT true`:** a normál weboldalon (IP-cím / `erosito.local`, bejelentkezve) a „Firmware frissítése” részben.
+- **`HOME_ASSISTANT false`:** csak a szerviz-AP-n (lásd lent).
+- Csak **kikapcsolt** erősítőnél; a feltöltés alatt és utána semmi nem kapcsolhat be. Sikeres feltöltés után az ESP újraindul, a relék **KI maradnak** (a trigger következő aktív éle vagy a gomb kapcsol be). Hibás / más lapra fordított fájlt az ESP elutasít, a régi program fut tovább. Megszakadt feltöltés után 2 perccel a tiltás feloldódik.
+- **Partíciós tábla:** két programterület kell (OTA). Az Arduino IDE-ben, Eszközök → Partition Scheme:
+  - **XIAO ESP32-C3:** **Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)** – az alapértelmezett (1,2 MB-os) séma is OTA-s, de a WiFi + weboldal + MQTT program szorosan fér bele;
+  - **XIAO ESP32-S3:** az alapértelmezett **Default with spiffs (3MB APP/1.5MB SPIFFS)** jó.
+  - Ugyanezek fájlként: `partitions/partitions_c3.csv`, `partitions/partitions_s3.csv` (a megfelelőt `partitions.csv` néven az `.ino` mellé másolva az IDE azt használja; a Partition Scheme ekkor is a fenti legyen, mert a méretkorlátot az IDE onnan veszi). Az NVS a helyén marad, a beállítások megmaradnak.
+  - A partíciós tábla csak **USB-s** feltöltéssel változik; az első OTA-s programot USB-n kell feltölteni.
+
+## Szerviz-AP és eseménynapló (Home Assistant nélkül)
+
+*`HOME_ASSISTANT false` és `WIFI_OTA` vagy `EVENT_LOG` true mellett.* Normál üzemben a WiFi teljesen ki van kapcsolva.
+
+- **Indítás:** gomb 5–8 s nyomás, majd elengedés (a LED 5 s-nál gyorsan villog). A relék állapota nem változik.
+- **Csatlakozás:** WiFi `Erosito-XXXX`, jelszó: `AP_PASS` (`secrets.h`, alapból `erosito123`); a telefon magától megnyitja az oldalt (vagy: http://192.168.4.1), felhasználó `admin`, jelszó ugyanaz.
+- **Oldal:** állapot, hiba, hűtőborda, firmware-verzió, indulások száma, **eseménynapló** (`EVENT_LOG`), **frissítés** (`WIFI_OTA`).
+- **Leállás:** 15 perc után, vagy ha 5 percig nincs csatlakozott kliens (frissítés közben nem áll le). Utána a WiFi KI.
+- **Eseménynapló:** az utolsó 24 esemény (be / ki és oka, hibák, hálózatkiesés, figyelmeztetések, indulás és oka, frissítés), legújabb elöl, „indulás sorszáma · idő az indulástól” formában (órája nincs). NVS-ben tárolódik: hibánál / kiesésnél azonnal, egyébként félóránként és újraindítás előtt menti, így áramszünet után is megvan. Az ismétlődő azonos eseményt (pl. beragadt gomb) egy sorba vonja össze (×N), hogy ne koptassa a flash-t.
+
 ## Fordítás
 
 - Arduino-ESP32 core 3.x vagy újabb (fejlesztve: **4.0.0 / ESP-IDF 6.1**), alaplap: **XIAO_ESP32C3** vagy **XIAO_ESP32S3** (más alaplapra a program nem fordul le)
 - Eszközök → **USB CDC On Boot: Enabled** (`AMP_PROTECTION true` mellett kötelező: a D6 / D7 a soros port lábai, enélkül a program nem fordul le)
-- A program elején: `HOME_ASSISTANT` (hálózat) és `AMP_PROTECTION` (hangszóróvédő + tápfigyelés, lábkiosztás) be / ki.
+- A program elején: `HOME_ASSISTANT` (hálózat), `AMP_PROTECTION` (hangszóróvédő, tápfigyelés, hűtőborda, lábkiosztás), `WIFI_OTA` (WiFi-s frissítés), `EVENT_LOG` (eseménynapló) be / ki; a `FW_VERSION` a firmware verziója (weboldal, app, Home Assistant, soros napló).
+- Partition Scheme: lásd „Firmware-frissítés WiFi-n”.
 - Soros napló 115200 baud. Az `s` parancs a hálózatfigyelő optó LOW mintaszámát is kiírja (bekapcsolt állapotban normálisan kb. 28–37).
 - `MAINS_CHECK = true`: optó nélkül állítsd `false`-ra.
 

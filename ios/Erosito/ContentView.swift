@@ -31,7 +31,7 @@ struct ContentView: View {
                             Label("Be", systemImage: "power").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent).tint(.green)
-                        .disabled(client.status?.isLatched == true)   // mentett DC / táp hiba: csak a fizikai gomb
+                        .disabled(client.status?.isLatched == true || client.status?.isHot == true)   // mentett DC / táp hiba: csak a fizikai gomb; túlmelegedés: lehűlésig semmi
                         Button { Task { await client.setPower(false) } } label: {
                             Label("Ki", systemImage: "power").frame(maxWidth: .infinity)
                         }
@@ -42,6 +42,10 @@ struct ContentView: View {
                     if client.status?.isLatched == true {
                         Label("Mentett DC / tápfeszültség-hiba: bekapcsolni csak az erősítő gombjával lehet (hosszú nyomás).",
                               systemImage: "hand.raised.fill")
+                            .font(.callout).foregroundStyle(.red)
+                    }
+                    if client.status?.isHot == true {
+                        Label("A hűtőborda túlmelegedett: bekapcsolni csak lehűlés után lehet.", systemImage: "thermometer.high")
                             .font(.callout).foregroundStyle(.red)
                     }
                     Toggle("Trigger figyelés", isOn: Binding(
@@ -60,6 +64,7 @@ struct ContentView: View {
                             row("Erősítő táp (bal / jobb)", "\(l == "ON" ? "OK" : "nincs") / \(r == "ON" ? "OK" : "nincs")",
                                 alert: s.isOn && (l != "ON" || r != "ON"))
                         }
+                        if s.hasTempSensor { row("Hűtőborda", tempText(s), alert: s.isHot) }
                         if s.hold == true { row("Áramszünet utáni várakozás", "folyamatban") }
                         row("Hiba", s.fault ?? "-", alert: (s.fault ?? "nincs") != "nincs")
                         row("Figyelmeztetés", s.warning ?? "-", alert: (s.warning ?? "nincs") != "nincs")
@@ -69,6 +74,7 @@ struct ContentView: View {
                         row("WiFi jel", s.rssi.map { "\($0) dBm" } ?? "-")
                         row("IP-cím", s.ip ?? client.host)
                         row("Alaplap", s.board ?? "-")
+                        row("Firmware", s.fw ?? "-")
                     }
                 }
             }
@@ -83,6 +89,12 @@ struct ContentView: View {
             if phase == .active { client.startPolling() } else { client.stopPolling() }
         }
         .onAppear { if client.host.isEmpty { showSettings = true } }
+    }
+
+    private func tempText(_ s: AmpStatus) -> String {
+        if s.isHot { return "TÚLMELEGEDETT" }
+        if let c = s.tempCoolS, c > 0 { return "hűl (még \((c + 59) / 60) perc)" }
+        return "rendben"
     }
 
     private func row(_ title: String, _ value: String, alert: Bool = false) -> some View {

@@ -11,6 +11,9 @@ struct AmpStatus: Decodable, Sendable {
     var railL: String?
     var railR: String?
     var latched: String?
+    var temp: String?          // hűtőborda hőkapcsoló: "ON" = túlmelegedett, "OFF" = rendben, "" = nincs (AMP_PROTECTION false)
+    var tempCoolS: Int?        // a lehűlés utáni várakozásból hátralévő másodpercek
+    var fw: String?            // firmware verzió
     var trigger: String?
     var trigEnabled: Bool?
     var hold: Bool?
@@ -37,6 +40,8 @@ struct AmpStatus: Decodable, Sendable {
     /// Mentett DC / tápfeszültség-hiba: csak az erősítő fizikai gombja kapcsolhat be
     var isLatched: Bool { (latched ?? "nincs") != "nincs" && !(latched ?? "").isEmpty }
     var triggerEnabled: Bool { trigEnabled ?? false }
+    var isHot: Bool { temp == "ON" }
+    var hasTempSensor: Bool { !(temp ?? "").isEmpty }
 }
 
 enum ClientError: LocalizedError {
@@ -180,6 +185,13 @@ final class ErositoClient {
     }
 
     private func request(_ path: String, body: String?) async throws -> Data {
+        try await ErositoAPI.request(host: host, password: password, path: path, body: body, session: session)
+    }
+}
+
+/// HTTP-kérés az ESP-hez (az app és a Siri / Parancsok közös kódja; nem a fő szálhoz kötött)
+enum ErositoAPI {
+    static func request(host: String, password: String, path: String, body: String?, session: URLSession) async throws -> Data {
         guard !host.isEmpty, let url = URL(string: "http://\(host)\(path)") else { throw ClientError.noHost }
         var req = URLRequest(url: url)
         let token = Data("admin:\(password)".utf8).base64EncodedString()

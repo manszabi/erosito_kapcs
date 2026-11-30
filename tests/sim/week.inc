@@ -68,7 +68,7 @@ void weekHook(){
   checkInv(x);
   if(rl1() && !wasOn) rl1OnT=T; wasOn=rl1();
   bool dc = (W.dcBroken && rl1() && T-rl1OnT>=300) || T<glitchUntil;
-  pins[D8] = dc ? LOW : HIGH;
+  pins[D0] = dc ? LOW : HIGH;
   if(sevFault && !prevSev){ W.latches++; if(W.lastAck && w - W.lastAck < 5*MIN_) W.refault++; W.ackAt = w + W.rr_(1*HOUR, 6*HOUR); }
   prevSev = sevFault;
   if(T % 100) return;

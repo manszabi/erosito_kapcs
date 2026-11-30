@@ -1,8 +1,12 @@
 // XIAO ESP32-C3 / ESP32-S3 erősítő-bekapcsoló: gomb + 12 V trigger, RL1 (NTC lágyindítás) majd RL2 (NTC áthidalás), hálózatfigyelés, hibakezelés, weboldal, Home Assistant
 
 #define HOME_ASSISTANT true   // false: a WiFi, a weboldal és az MQTT be sem fordul
-#define AMP_PROTECTION true   // true: hangszóróvédő (DC-érzékelő, hangszórórelé) és erősítő-tápfigyelés, új lábkiosztás (gomb: D9)
-                              // false: ezek nélkül, a régi lábkiosztással (gomb: D2)
+#define AMP_PROTECTION true   // true: hangszóróvédő (DC-érzékelő, hangszórórelé), erősítő-tápfigyelés, hűtőborda-hőkapcsoló,
+                              //       új lábkiosztás (gomb: D9); false: ezek nélkül, a régi lábkiosztással (gomb: D2)
+#define WIFI_OTA       true   // frissítés WiFi-n (.bin feltöltés, csak kikapcsolt erősítőnél): HOME_ASSISTANT true -> a weboldalról
+                              //       (IP-cím); HOME_ASSISTANT false -> csak a szerviz-AP módban (5-8 s gombnyomás)
+#define EVENT_LOG      true   // eseménynapló: csak HOME_ASSISTANT false mellett, a szerviz-AP weboldalán (HA-val ott a napló)
+#define FW_VERSION "2026.11.30"
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -67,6 +71,23 @@ const UBaseType_t AUX_PRIO = 0;  // a vezérlés (1) alatt: C3-on a hálózat se
 #else
 #define NET_ENABLED 0
 #endif
+// Home Assistant nélkül: szerviz-AP (frissítés és / vagy eseménynapló), csak 5-8 s gombnyomásra indul
+#define SERVICE_AP (!HOME_ASSISTANT && (WIFI_OTA || EVENT_LOG))
+#define LOG_ENABLED (EVENT_LOG && !HOME_ASSISTANT)
+#define WEB_ENABLED (NET_ENABLED || SERVICE_AP)
+#define OTA_ENABLED (WIFI_OTA && WEB_ENABLED)
+#if SERVICE_AP
+#if __has_include("secrets.h")
+#include "secrets.h"   // AP_PASS
+#endif
+#include <WiFi.h>
+#include <WebServer.h>
+#include <DNSServer.h>
+#endif
+#if OTA_ENABLED
+#include <Update.h>
+#include <esp_ota_ops.h>
+#endif
 
 // ======================================================================= Lábak (XIAO D-nevek: a bekötés mindkét lapon azonos)
 const int PIN_LED  = D1;   // LED tranzisztor (HIGH = világít)                           C3: GPIO3,  S3: GPIO2
@@ -80,11 +101,13 @@ const int PIN_BTN  = D9;   // gomb GND-re, felhúzó (C3: a BOOT gombbal párhuz
 const int PIN_RAIL_L = D2; // bal erősítő táp: 2 opto (+/- ág) sorban, LOW = mindkét ág OK  C3: GPIO4,  S3: GPIO3
 const int PIN_RAIL_R = D6; // jobb erősítő táp, ugyanígy, 1k soros ellenállással (TX láb)   C3: GPIO21, S3: GPIO43
 const int PIN_SPK  = D7;   // hangszórórelék (bal + jobb) tranzisztora, bázis 10k lehúzó C3: GPIO20, S3: GPIO44
-const int PIN_DC   = D8;   // hangszóróvédő: 2 opto (LTV814) közösítve, LOW = DC        C3: GPIO8 (indítási láb:
-                           // 47k felhúzó + 100 nF kell, induláskor ne legyen LOW),          S3: GPIO7
+const int PIN_DC   = D0;   // hangszóróvédő: 2 opto (LTV814) közösítve, LOW = DC        C3: GPIO2 (indítási láb: induláskor
+                           // HIGH kell - a 47k felhúzó tartja, DC csak bekapcsolt erősítőnél), S3: GPIO1
+const int PIN_TEMP = D8;   // hűtőborda hőkapcsoló (normálisan NYITOTT, melegen zár) a GND-re, LOW = túlmelegedés
+                           // C3: GPIO8 (normál indításnál közömbös: meleg hűtőbordánál is elindul), S3: GPIO7
 #else
 const int PIN_BTN  = D2;   // gomb GND-re, belső felhúzó                                 C3: GPIO4,  S3: GPIO3
-const int PIN_RAIL_L = -1, PIN_RAIL_R = -1, PIN_SPK = -1, PIN_DC = -1;   // nincs használva (D6-D9 szabad)
+const int PIN_RAIL_L = -1, PIN_RAIL_R = -1, PIN_SPK = -1, PIN_DC = -1, PIN_TEMP = -1;   // nincs használva (D0, D6-D9 szabad)
 #endif
 
 // ======================================================================= Beállítások
@@ -106,6 +129,11 @@ const unsigned long DC_START_WAIT_MS = 2000;     // bekapcsoláskor ennyi ideig 
 const bool          RAIL_MONITOR     = AMP_PROTECTION;   // a program elején: AMP_PROTECTION
 const unsigned long RAIL_FILTER_MS   = 50;       // ennyi ideig tartó állapot számít (brumm, zaj ellen)
 const unsigned long RAIL_START_WAIT_MS = 1000;   // a hangszórók csatlakozásakor ennyit várhat még a tápra
+
+// Hűtőborda-hőkapcsoló (normálisan nyitott, melegen zár; pl. KSD301 NO 70-80 °C)
+const bool          TEMP_MONITOR     = AMP_PROTECTION;   // a program elején: AMP_PROTECTION
+const unsigned long TEMP_FILTER_MS   = 1000;     // ennyi ideig tartó állapot számít (pergés, zaj ellen)
+const unsigned long TEMP_COOL_MS     = 600000UL; // a kapcsoló nyitása után ennyi ideig nincs automatikus (trigger) bekapcsolás
 
 // Gomb, LED
 const unsigned long DEBOUNCE_MS      = 30;
@@ -199,8 +227,8 @@ static_assert(HEAP_BLOCK_WARN > HEAP_BLOCK_CRIT && HEAP_BLOCK_CRIT > HEAP_BLOCK_
 static_assert(STACK_WARN_BYTES > STACK_CRIT_BYTES && STACK_CRIT_BYTES > STACK_EMERG_BYTES, "verem hatarok sorrendje");
 
 // ======================================================================= Típusok, kódok (int, nem enum: az Arduino IDE prototípusai miatt)
-const int F_NONE = 0, F_STUCK = 1, F_CHATTER = 2, F_PRESSES = 3, F_NOMAINS = 4, F_MAINSOFF = 5, F_MAINSLOST = 6, F_DC = 7, F_RAIL = 8;
-const int IN_BTN = 0, IN_TRIG = 1, IN_FB1 = 2, IN_DC = 3, IN_RAIL = 4;
+const int F_NONE = 0, F_STUCK = 1, F_CHATTER = 2, F_PRESSES = 3, F_NOMAINS = 4, F_MAINSOFF = 5, F_MAINSLOST = 6, F_DC = 7, F_RAIL = 8, F_TEMP = 9;
+const int IN_BTN = 0, IN_TRIG = 1, IN_FB1 = 2, IN_DC = 3, IN_RAIL = 4, IN_TEMP = 5;
 
 struct Input {
   uint8_t pin;
@@ -248,6 +276,9 @@ Rail rails[2] = { { (uint8_t)PIN_RAIL_L, false, false, 0 }, { (uint8_t)PIN_RAIL_
 bool railSeenOk = false, railWait = false;   // ebben a bekapcsolásban már rendben volt; csatlakozáskor vár
 unsigned long railWaitT = 0;
 uint8_t railFaultMask = 0;                   // hibánál: 1 = bal, 2 = jobb
+bool tempHot = false, tempRaw = false;       // szűrt / nyers hőkapcsoló-állapot (true = zárt = meleg)
+bool tempCooling = false, tempAutoOn = false; // nyitás után hűlési idő fut; utána aktív triggerre bekapcsolhat
+unsigned long tempRawT = 0, tempCoolT = 0;
 bool powerHold = false;         // áramszünet utáni várakozás
 bool holdBtnUsed = false;       // a várakozás alatt egy kézi (gomb / távoli) bekapcsolás engedett (a tiltott távoli nem fogyasztja)
 unsigned long holdStart = 0, holdDur = 0, lastHoldSave = 0;
@@ -322,9 +353,14 @@ volatile bool remoteOnReq = false, remoteOffReq = false;
 volatile int8_t remoteTrigReq = -1;   // weboldal / Home Assistant: trigger figyelés 1 = be, 0 = ki
 volatile bool netResetReq = false;    // 'W': hálózati beállítások törlése
 volatile bool netRecoverReq = false;  // memória-őr: a hálózat újraindítása (a relék nem érintettek)
+volatile bool otaBusy = false;        // WiFi-s frissítés fut: bekapcsolás tiltva
+volatile bool otaRestartReq = false;  // sikeres frissítés: a vezérlés szabályosan újraindít
 volatile bool netStateDirty = true;
 void netEvent(const char *type, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 void switchOn(const char *src, bool manual, bool phys = false);   // előre deklarálva; phys: a fizikai gomb kérte
+#if SERVICE_AP
+void svcStart();   // szerviz-AP (5-8 s gombnyomás)
+#endif
 
 // ======================================================================= Memória: mérés (taskok verme, belső RAM) és az újraindítási nyom
 TaskHandle_t loopTaskH = nullptr, logTaskH = nullptr, netTaskH = nullptr;
@@ -361,8 +397,19 @@ const char *memReasonName(int r) {
 const uint32_t HOLD_MAGIC = 0x484F4C44UL;
 RTC_NOINIT_ATTR uint32_t rtcHoldLeft;
 RTC_NOINIT_ATTR uint32_t rtcHoldCheck;
+RTC_NOINIT_ATTR uint32_t rtcOtaMark;   // frissítés utáni újraindulás: a relék KI maradnak
+const uint32_t OTA_MAGIC = 0x4F544121UL;
 
 // ======================================================================= Segédek
+void utf8Trim(char *s) {   // levágott szöveg végéről a félbemaradt UTF-8 karakter (ékezet) törlése
+  size_t i = strlen(s), k = i;
+  while (k > 0 && ((uint8_t)s[k - 1] & 0xC0) == 0x80) k--;   // folytatóbájtok
+  if (k == 0 || (uint8_t)s[k - 1] < 0xC0) return;
+  uint8_t c = (uint8_t)s[k - 1];
+  size_t need = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2;
+  if (i - (k - 1) < need) s[k - 1] = 0;
+}
+
 unsigned long timeLeft(unsigned long start, unsigned long dur) {   // túlcsordulás-biztos hátralévő idő
   unsigned long el = millis() - start;
   return (el >= dur) ? 0 : (dur - el);
@@ -689,6 +736,21 @@ void railUpdate() {   // LOW = az erősítő mindkét tápága rendben; RAIL_FIL
 }
 bool railsOk() { return !RAIL_MONITOR || (rails[0].ok && rails[1].ok); }
 
+void tempUpdate() {   // LOW = a hőkapcsoló zárt (túlmelegedés); TEMP_FILTER_MS szűrés mindkét irányban
+  if (!TEMP_MONITOR) return;
+  unsigned long now = millis();
+  bool raw = digitalRead(PIN_TEMP) == LOW;
+  if (raw != tempRaw) { tempRaw = raw; tempRawT = now; }
+  if (raw != tempHot && now - tempRawT >= TEMP_FILTER_MS) {
+    tempHot = raw;
+    netStateDirty = true;
+    if (!tempHot) { tempCooling = true; tempCoolT = now; slog("Hutoborda: a hokapcsolo nyitott, hules %lu s\n", TEMP_COOL_MS / 1000); }
+    else slog("Hutoborda: a hokapcsolo zart (tulmelegedes)\n");
+  }
+  if (tempCooling && !tempHot && now - tempCoolT >= TEMP_COOL_MS) tempCooling = false;   // rögzítve: túlcsordulás-biztos
+}
+unsigned long tempCoolLeft() { return tempCooling ? timeLeft(tempCoolT, TEMP_COOL_MS) : 0; }
+
 void updateSpeakers() {   // a hibakezelés után fut: hiba, DC, hiányzó erősítő-táp vagy kikapcsolt RL2 mellett azonnal KI
   if (!SPEAKER_PROTECT) return;
   spkSet(on && rl2On && spkReady && !faultActive && !dcActive && railsOk());
@@ -793,6 +855,7 @@ const char *faultName(int f) {
     case F_MAINSOFF:  return "hálózat van kikapcsolt relénél (összehegedt érintkező?)";
     case F_MAINSLOST: return "hálózatkiesés";
     case F_DC:        return "DC a hangszórókimeneten (végfok hiba?)";
+    case F_TEMP:      return "túlmelegedés (hűtőborda hőkapcsoló)";
     case F_RAIL:      return railFaultMask == 3 ? "nincs tápfeszültség: mindkét erősítő"
                            : railFaultMask == 1 ? "nincs tápfeszültség: bal erősítő" : "nincs tápfeszültség: jobb erősítő";
     default:          return "nincs";
@@ -805,7 +868,7 @@ void startFault(int idx, int f) {
   if (f == F_MAINSLOST) st.mainsLoss++;
   else st.faults++;
   stDirty = true;
-  if (f != F_MAINSLOST && f != F_PRESSES) {   // a szándékos 3 nyomás és a kiesés nem hardverhiba-sorozat
+  if (f != F_MAINSLOST && f != F_PRESSES && f != F_TEMP) {   // a szándékos 3 nyomás, a kiesés és a melegedés nem hardverhiba-sorozat
     if (faultStreak && millis() - faultQuietT >= FAULT_STREAK_RESET_MS) faultStreak = 0;
     if (faultStreak < 255) faultStreak++;
     pauseLogged = false;
@@ -815,6 +878,11 @@ void startFault(int idx, int f) {
     if (lossStreak < 255) lossStreak++;
     lossLastT = millis();
     pauseLogged = false;
+  }
+  if (idx == IN_TEMP) {   // túlmelegedés: hangszórók és relék azonnal KI; lehűlés után aktív triggerre újra be
+    spkSet(false);
+    setState(false, "tulmelegedes");
+    tempAutoOn = true;
   }
   if (idx == IN_DC || idx == IN_RAIL) {   // DC a kimeneten / hiányzó erősítő-táp: hangszórók és relék azonnal KI
     spkSet(false);
@@ -845,7 +913,7 @@ void startFault(int idx, int f) {
   saveFault(f);
   if (f == F_MAINSLOST) netEvent("mains_loss", "Hálózatkiesés bekapcsolt állapotban%s", onReqTrig ? ", újrakapcsolás aktív triggerre"
                                  : lossPaused() ? ", sorozatos kiesés: nincs automatikus visszakapcsolás" : "");
-  else netEvent("fault", "%s: %s", idx == IN_FB1 ? "RL1 kimenet" : idx == IN_DC ? "Hangszóróvédő" : idx == IN_RAIL ? "Erősítő táp" : inputs[idx].name, faultName(f));
+  else netEvent("fault", "%s: %s", idx == IN_FB1 ? "RL1 kimenet" : idx == IN_DC ? "Hangszóróvédő" : idx == IN_RAIL ? "Erősítő táp" : idx == IN_TEMP ? "Hűtőborda" : inputs[idx].name, faultName(f));
   faultActive = true;
   faultStart = millis();
   ledFaultBlink = true;
@@ -853,6 +921,11 @@ void startFault(int idx, int f) {
   ledT = faultStart;
   if (idx == IN_DC) {
     slogc("!!! HANGSZOROVEDO: DC a kimeneten -> hangszorok es relek AZONNAL KI (ujra csak a fizikai gombbal)\n");
+    return;
+  }
+  if (idx == IN_TEMP) {
+    slogc("!!! HUTOBORDA TULMELEGEDES: hangszorok es relek AZONNAL KI (lehules + %lu perc utan aktiv triggerre ujra be)\n",
+          TEMP_COOL_MS / 60000);
     return;
   }
   if (idx == IN_RAIL) {
@@ -953,6 +1026,11 @@ void railCheck() {   // bekapcsolva: rendben volt, majd kiesett = azonnali hiba;
   }
 }
 
+void tempCheck() {   // bekapcsolva: zárt hőkapcsoló = túlmelegedés, azonnali lekapcsolás
+  if (!TEMP_MONITOR || !on || faultActive || !tempHot) return;
+  startFault(IN_TEMP, F_TEMP);
+}
+
 void checkInputFaults() {   // gomb, majd (ha nincs tiltva) trigger
   int f = checkFault(IN_BTN);
   if (f != F_NONE) startFault(IN_BTN, f);
@@ -981,6 +1059,18 @@ void switchOn(const char *src, bool manual, bool phys) {
     slog("Bekapcsolas tiltva (%s): mentett %s, csak a fizikai gombbal\n", src, sevFault == F_DC ? "DC hiba" : "tap hiba");
     return;
   }
+  if (otaBusy || otaRestartReq) {   // WiFi-s frissítés fut / utána újraindul
+    slog("Bekapcsolas tiltva (%s): frissites folyamatban\n", src);
+    return;
+  }
+  if (TEMP_MONITOR && tempHot) {   // túlmelegedett hűtőborda: semmi nem kapcsolhat be
+    slog("Bekapcsolas tiltva (%s): a hutoborda tulmelegedett\n", src);
+    return;
+  }
+  if (TEMP_MONITOR && tempCooling && !manual) {   // hűlési idő: automatika nem, kézi (gomb / távoli) igen
+    slog("Bekapcsolas tiltva (%s): a hutoborda hul, meg %lu s (gombbal / tavolrol lehet)\n", src, tempCoolLeft() / 1000);
+    return;
+  }
   if (lockoutLeft() > 0) {   // hiba utáni tiltás: a kérés elvész
     slog("Bekapcsolas tiltva (%s): meg %lu ms\n", src, lockoutLeft());
     return;
@@ -1002,6 +1092,7 @@ void switchOn(const char *src, bool manual, bool phys) {
     return;
   }
   if (phys) sevClear("bekapcsolas a gombbal");
+  tempAutoOn = false;
   setState(true, src);
   if (manual && trigOff) ledFlash(2);   // tiltott trigger + kézi bekapcsolás
 }
@@ -1084,8 +1175,12 @@ void netResetByButton() {   // 5-8 s nyomás után elengedve: mentett WiFi / MQT
   netResetReq = true;
   ledFlash(6);
   slogc("GOMB: halozati beallitasok torlese (vissza a secrets.h / AP modhoz; a relek nem erintettek)\n");
+#elif SERVICE_AP
+  ledFlash(6);
+  slogc("GOMB: szerviz-AP inditasa (frissites / esemenynaplo)\n");
+  svcStart();
 #else
-  slogc("GOMB: 5-8 s nyomas, de a halozat nincs a programban (HOME_ASSISTANT false)\n");
+  slogc("GOMB: 5-8 s nyomas, de a halozat nincs a programban (HOME_ASSISTANT, WIFI_OTA, EVENT_LOG false)\n");
 #endif
 }
 
@@ -1162,6 +1257,108 @@ void holdButton(unsigned long now, bool changed) {   // áramszünet utáni vár
   }
   btnResetWindowUpdate(now);
 }
+
+#if WEB_ENABLED
+// ======================================================================= Weboldal-közös: fejléc (iPhone: teljes szélesség, biztonsági sávok, sötét mód)
+#define PAGE_HEAD R"HTML(<!DOCTYPE html><html lang="hu"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Erősítő"><meta name="theme-color" content="#263238">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json">
+<title>Erősítő</title><style>
+body{font-family:-apple-system,system-ui,sans-serif;max-width:560px;margin:auto;background:#f2f2f2;color:#222;
+padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@media (prefers-color-scheme:dark){body{background:#000;color:#eee}section{background:#1c1c1e!important}td{border-color:#333!important}input{background:#2c2c2e;color:#eee;border:1px solid #444}}
+)HTML"
+#define PAGE_CSS "section{background:#fff;border-radius:8px;padding:12px;margin:10px 0}h1{font-size:1.3em}h2{font-size:1.05em;margin:0 0 8px}" \
+  "table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid #eee;vertical-align:top}td+td{text-align:right}" \
+  "button,.btn{padding:14px 16px;border:0;border-radius:10px;font-size:1.05em;color:#fff;background:#455a64;width:100%}" \
+  "input[type=file]{width:100%;margin:8px 0;font-size:1em}.warn{color:#c62828}.dim{color:#888;font-size:.85em}a{color:#888}" \
+  "td{overflow-wrap:anywhere}.log td+td{text-align:left;padding-left:10px}.log td:first-child{white-space:nowrap;width:1%}"
+#endif
+
+#if OTA_ENABLED
+// ======================================================================= Frissítés WiFi-n (OTA): .bin feltöltése, csak kikapcsolt erősítőnél
+bool otaAccepted = false;
+char otaMsg[96] = "";
+size_t otaLen = 0;
+volatile unsigned long otaLastChunk = 0;   // elakadt feltöltés: a vezérlés 2 perc után feloldja a tiltást
+
+bool otaPossible() { return esp_ota_get_next_update_partition(nullptr) != nullptr; }   // van második (OTA) programterület
+
+void otaUploadChunk(WebServer &w, bool authorized) {   // a feltöltés darabjai (a kérés feldolgozása közben)
+  HTTPUpload &up = w.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    otaAccepted = false;
+    otaLen = 0;
+    otaMsg[0] = 0;
+    if (!authorized) { strlcpy(otaMsg, "bejelentkezés szükséges", sizeof otaMsg); return; }
+    if (!otaPossible()) { strlcpy(otaMsg, "nincs OTA programterület (partíciós tábla: partitions.csv)", sizeof otaMsg); return; }
+    otaBusy = true;   // előbb a tiltás, utána az ellenőrzés: közben sem kapcsolhat be
+    if (on) { otaBusy = false; strlcpy(otaMsg, "az erősítő be van kapcsolva: előbb kapcsold ki", sizeof otaMsg); return; }
+    if (Update.isRunning()) Update.abort();   // egy korábbi, elakadt feltöltés maradéka
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+      otaBusy = false;
+      snprintf(otaMsg, sizeof otaMsg, "nem indítható: %s", Update.errorString());
+      return;
+    }
+    otaAccepted = true;
+    otaLastChunk = millis();
+    slogc("OTA: feltoltes indul (%s)\n", up.filename.c_str());
+  } else if (up.status == UPLOAD_FILE_WRITE && otaAccepted) {
+    if (Update.write(up.buf, up.currentSize) != up.currentSize) {
+      snprintf(otaMsg, sizeof otaMsg, "írási hiba: %s", Update.errorString());
+      Update.abort();
+      otaAccepted = false;
+      otaBusy = false;
+    } else {
+      otaLen += up.currentSize;
+      otaLastChunk = millis();
+    }
+  } else if (up.status == UPLOAD_FILE_END && otaAccepted) {
+    if (Update.end(true)) {   // az ESP-IDF ellenőrzi a képfájlt (más lapra fordított programot is elutasít)
+      slogc("OTA: sikeres (%lu bajt), ujraindulas\n", (unsigned long)otaLen);
+    } else {
+      snprintf(otaMsg, sizeof otaMsg, "hibás fájl: %s", Update.errorString());
+      otaAccepted = false;
+      otaBusy = false;
+    }
+  } else if (up.status == UPLOAD_FILE_ABORTED && otaAccepted) {
+    Update.abort();
+    otaAccepted = false;
+    otaBusy = false;
+    strlcpy(otaMsg, "a feltöltés megszakadt", sizeof otaMsg);
+  }
+}
+
+void otaReply(WebServer &w, const char *back) {   // a feltöltés végén: válaszoldal; sikernél a vezérlés újraindít
+  bool ok = otaAccepted && !otaMsg[0];
+  if (!ok && !otaMsg[0]) strlcpy(otaMsg, "nem érkezett fájl", sizeof otaMsg);
+  static char html[2600];
+  char line[220];
+  strlcpy(html, PAGE_HEAD, sizeof html);
+  strlcat(html, PAGE_CSS "</style>", sizeof html);
+  if (ok) { snprintf(line, sizeof line, "<meta http-equiv=\"refresh\" content=\"20;url=%s\">", back); strlcat(html, line, sizeof html); }
+  strlcat(html, "</head><body><h1>Erősítő – frissítés</h1><section><p>", sizeof html);
+  if (ok) snprintf(line, sizeof line, "Sikeres feltöltés (%lu bájt). Az erősítő újraindul, a relék kikapcsolva maradnak; az oldal 20 s múlva frissül.", (unsigned long)otaLen);
+  else snprintf(line, sizeof line, "<b class=\"warn\">Sikertelen:</b> %s. A régi program fut tovább.", otaMsg);
+  strlcat(html, line, sizeof html);
+  snprintf(line, sizeof line, "</p><p><a href=\"%s\">Vissza</a></p></section></body></html>", back);
+  strlcat(html, line, sizeof html);
+  w.send(ok ? 200 : 400, "text/html; charset=utf-8", html);
+  if (ok) otaRestartReq = true;
+}
+
+// a frissítő űrlap (a weboldalakba ágyazva)
+#define OTA_FORM "<section><h2>Firmware frissítése</h2><p class=\"dim\">Jelenlegi: " FW_VERSION " (" BOARD_NAME "). " \
+  "A .bin fájl az Arduino IDE-ben: Vázlat → Lefordított bináris exportálása. Csak kikapcsolt erősítőnél.</p>" \
+  "<form method=\"post\" action=\"/update\" enctype=\"multipart/form-data\">" \
+  "<input type=\"file\" name=\"fw\" accept=\".bin,application/octet-stream\" required>" \
+  "<button type=\"submit\">Feltöltés és újraindítás</button></form></section>"
+#else
+#define OTA_FORM ""
+#endif
 
 // ======================================================================= Hálózat: WiFi (STA / AP), weboldal, MQTT – külön taskban; a vezérlés csak jelzőket és nem blokkoló sort használ
 #if NET_ENABLED
@@ -1381,6 +1578,7 @@ void netEvent(const char *type, const char *fmt, ...) {
   va_start(ap, fmt);
   vsnprintf(e.text, sizeof e.text, fmt, ap);
   va_end(ap);
+  utf8Trim(e.text);
   e.t = esp_timer_get_time();
   xQueueSend(netQ, &e, 0);   // tele sornál elvész, nem vár
 }
@@ -1402,13 +1600,14 @@ void buildState(char *js, size_t len, bool forWeb) {
   unsigned a = (unsigned)(st.optoAvg * 10 + 0.5f), b = (unsigned)(st.optoBase * 10 + 0.5f);
   bool flt = faultActive || lockoutPending;
   int n = snprintf(js, len,
-           "{\"power\":\"%s\",\"rl2\":\"%s\",\"spk\":\"%s\",\"dc\":\"%s\",\"rail_l\":\"%s\",\"rail_r\":\"%s\",\"latched\":\"%s\",\"trigger\":\"%s\",\"trig_enabled\":%s,\"trig_en\":\"%s\",\"hold\":%s,"
+           "{\"power\":\"%s\",\"rl2\":\"%s\",\"spk\":\"%s\",\"dc\":\"%s\",\"rail_l\":\"%s\",\"rail_r\":\"%s\",\"latched\":\"%s\",\"temp\":\"%s\",\"temp_cool_s\":%lu,\"fw\":\"" FW_VERSION "\",\"trigger\":\"%s\",\"trig_enabled\":%s,\"trig_en\":\"%s\",\"hold\":%s,"
            "\"fault\":\"%s\",\"warning\":\"%s\",\"problem\":\"%s\",\"on_hours\":%lu.%lu,\"on_count\":%lu,"
            "\"relay_count\":%lu,\"mains_loss\":%lu,\"faults\":%lu,\"power_ups\":%lu,\"opto_now\":%u,"
            "\"opto_avg\":%u.%u,\"opto_base\":%u.%u,\"rssi\":%d,\"heap_free\":%lu,\"heap_min\":%lu,\"heap_block\":%lu",
            on ? "ON" : "OFF", rl2On ? "ON" : "OFF", !SPEAKER_PROTECT ? "" : spkOn ? "ON" : "OFF", !SPEAKER_PROTECT ? "" : dcActive ? "ON" : "OFF",
            !RAIL_MONITOR ? "" : rails[0].ok ? "ON" : "OFF", !RAIL_MONITOR ? "" : rails[1].ok ? "ON" : "OFF",
            sevFault == F_DC ? "DC hiba: csak gombbal kapcsolható be" : sevFault == F_RAIL ? "tápfeszültség-hiba: csak gombbal kapcsolható be" : "nincs",
+           !TEMP_MONITOR ? "" : tempHot ? "ON" : "OFF", tempCoolLeft() / 1000UL,
            trig.stable == LOW ? "ON" : "OFF", trigOff ? "false" : "true",
            trigOff ? "OFF" : "ON", powerHold ? "true" : "false", flt ? faultName(lastFault) : "nincs", w[0] ? w + 1 : "nincs",
            (flt || w[0] || sevFault != F_NONE) ? "ON" : "OFF", h10 / 10, h10 % 10, (unsigned long)st.onCount, (unsigned long)st.relayCount,
@@ -1497,6 +1696,8 @@ void netDiscovery() {
     netDisc("binary_sensor", "rail_r", "\"Jobb erősítő táp\"", ",\"dev_cla\":\"power\"");
   }
   netDisc("sensor", "latched", "\"Mentett súlyos hiba\"", ",\"ic\":\"mdi:alert-octagon\"");
+  if (TEMP_MONITOR) netDisc("binary_sensor", "temp", "\"Hűtőborda túlmelegedés\"", ",\"dev_cla\":\"heat\"");
+  netDisc("sensor", "fw", "\"Firmware\"", ",\"ent_cat\":\"diagnostic\",\"ic\":\"mdi:chip\"");
   netDisc("binary_sensor", "problem", "\"Probléma\"", ",\"dev_cla\":\"problem\"");
   netDisc("sensor", "fault", "\"Hiba\"", "");
   netDisc("sensor", "warning", "\"Figyelmeztetés\"", "");
@@ -1621,30 +1822,20 @@ void wifiService() {
 }
 
 // ---- Weboldal (jelszóval: admin / webPass) ----
-#define PAGE_HEAD R"HTML(<!DOCTYPE html><html lang="hu"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Erősítő"><meta name="theme-color" content="#263238">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json">
-<title>Erősítő</title><style>
-body{font-family:-apple-system,system-ui,sans-serif;max-width:560px;margin:auto;background:#f2f2f2;color:#222;
-padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-@media (prefers-color-scheme:dark){body{background:#000;color:#eee}section{background:#1c1c1e!important}td{border-color:#333!important}input{background:#2c2c2e;color:#eee;border:1px solid #444}}
-)HTML"
 
 const char PAGE[] = PAGE_HEAD R"HTML(
 section{background:#fff;border-radius:8px;padding:12px;margin:10px 0}h1{font-size:1.3em}h2{font-size:1.05em;margin:0 0 8px}
 table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid #eee}td+td{text-align:right;font-weight:bold}
 button{padding:14px 16px;margin:4px 4px 4px 0;border:0;border-radius:10px;font-size:1.05em;color:#fff;background:#455a64}
-.big{width:calc(50% - 6px)}.wide{width:100%}a{color:#888;font-size:.85em}
+.big{width:calc(50% - 2px)}.big+.big{margin-right:0}.wide{width:100%;margin-right:0}#pm:empty{display:none}a{color:#888;font-size:.85em}
 .on{background:#2e7d32}.off{background:#c62828}.warn{color:#c62828}
 label{display:block;margin-top:8px;font-size:.9em}input{width:100%;padding:7px;box-sizing:border-box;margin-top:2px}
+.dim{color:#888;font-size:.85em}input[type=file]{padding:7px 0}form button[type=submit]{width:100%}
 .st{font-size:1.6em;font-weight:bold;margin:4px 0 10px}.st.on1{color:#2e7d32}summary{font-weight:bold;cursor:pointer}
 </style></head><body><h1>Erősítő bekapcsoló</h1>
 <section><div id="st" class="st">Betöltés…</div>
 <button class="on big" onclick="post('/api/power','state=on')">Bekapcsolás</button><button class="off big" onclick="post('/api/power','state=off')">Kikapcsolás</button>
-<button id="tb" class="wide" disabled onclick="post('/api/trigger','enabled='+(tr?0:1))">Trigger figyelés</button></section>
+<button id="tb" class="wide" disabled onclick="post('/api/trigger','enabled='+(tr?0:1))">Trigger figyelés</button><p id="pm" class="warn"></p></section>
 <section><h2>Állapot</h2><table id="t"></table></section>
 <section><details><summary>Beállítások</summary><form method="post" action="/api/config">
 <label>WiFi hálózat neve<input name="ssid" id="ssid" maxlength="32"></label>
@@ -1657,22 +1848,22 @@ label{display:block;margin-top:8px;font-size:.9em}input{width:100%;padding:7px;b
 <label>Átjáró (router címe)<input name="gw" id="gw" maxlength="15" inputmode="decimal" placeholder="pl. 192.168.1.1"></label>
 <label>Maszk (üresen: 255.255.255.0)<input name="mask" id="mask" maxlength="15" inputmode="decimal"></label>
 <label>DNS (üresen: az átjáró)<input name="dns" id="dns" maxlength="15" inputmode="decimal"></label>
-<button type="submit">Mentés</button></form></details></section><p><a href="/logout">Kijelentkezés</a></p>
+<button type="submit">Mentés</button></form></details></section>)HTML" OTA_FORM R"HTML(<p><a href="/logout">Kijelentkezés</a></p>
 <script>
 let tr=false,cf=false;const $=i=>document.getElementById(i);
-const L={rl2:'NTC áthidalva (RL2)',latched:'Mentett súlyos hiba',spk:'Hangszórók',dc:'DC a kimeneten',rail_l:'Bal erősítő táp',rail_r:'Jobb erősítő táp',trigger:'Trigger jel',trig_enabled:'Trigger figyelés',hold:'Áramszünet utáni várakozás',
+const L={rl2:'NTC áthidalva (RL2)',latched:'Mentett súlyos hiba',temp:'Hűtőborda',spk:'Hangszórók',dc:'DC a kimeneten',rail_l:'Bal erősítő táp',rail_r:'Jobb erősítő táp',trigger:'Trigger jel',trig_enabled:'Trigger figyelés',hold:'Áramszünet utáni várakozás',
 fault:'Hiba',warning:'Figyelmeztetés',on_hours:'Üzemidő (óra)',on_count:'Bekapcsolások',relay_count:'Relé kapcsolások',
 mains_loss:'Hálózatkiesések',faults:'Hibák',opto_now:'Optó minta',opto_avg:'Optó átlag',wifi:'WiFi',ip:'IP-cím',ip_mode:'IP mód',ip_error:'IP-hiba',
-rssi:'WiFi jel (dBm)',mdns:'mDNS',mqtt:'MQTT',uptime_h:'Futásidő (óra)',heap_free:'Szabad memória (B)',heap_min:'Legkisebb szabad memória (B)',heap_block:'Legnagyobb szabad blokk (B)',board:'Alaplap'};
+rssi:'WiFi jel (dBm)',mdns:'mDNS',mqtt:'MQTT',uptime_h:'Futásidő (óra)',heap_free:'Szabad memória (B)',heap_min:'Legkisebb szabad memória (B)',heap_block:'Legnagyobb szabad blokk (B)',board:'Alaplap',fw:'Firmware'};
 const E=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const V=x=>x===true?'igen':x===false?'nem':x==='ON'?'BE':x==='OFF'?'KI':E(x);let fails=0;
+const V=(x,k)=>k=='temp'?(x=='ON'?'TÚLMELEGEDETT':'rendben'):x===true?'igen':x===false?'nem':x==='ON'?'BE':x==='OFF'?'KI':E(x);let fails=0;
 function off(){if(++fails<3)return;const st=$('st');st.textContent='Nincs kapcsolat';st.className='st';$('t').innerHTML='';$('tb').disabled=true;}
 async function upd(){try{const r=await fetch('/api/status',{cache:'no-store'});if(r.status==401){location='/login';return;}const s=await r.json();
 if(!('power' in s)){off();return;}fails=0;tr=s.trig_enabled;$('tb').disabled=false;let h='';
-for(const k in L)if(k in s&&s[k]!=='')h+='<tr><td>'+L[k]+'</td><td'+((k=='fault'||k=='warning'||k=='latched')&&s[k]!='nincs'?' class="warn"':'')+'>'+V(s[k])+'</td></tr>';
+for(const k in L)if(k in s&&s[k]!=='')h+='<tr><td>'+L[k]+'</td><td'+(((k=='fault'||k=='warning'||k=='latched')&&s[k]!='nincs')||(k=='temp'&&s[k]=='ON')?' class="warn"':'')+'>'+V(s[k],k)+(k=='temp'&&s.temp_cool_s>0?' (hűl: '+Math.ceil(s.temp_cool_s/60)+' perc)':'')+'</td></tr>';
 $('t').innerHTML=h;const st=$('st');st.textContent=s.power=='ON'?'Bekapcsolva':'Kikapcsolva';st.className='st'+(s.power=='ON'?' on1':'');$('tb').textContent='Trigger figyelés: '+(tr?'BE – kikapcsolás':'KI – bekapcsolás');
 if(!cf&&'cfg_ssid' in s){cf=true;$('ssid').value=s.cfg_ssid;$('mu').value=s.cfg_mqtt_uri;$('mus').value=s.cfg_mqtt_user;$('ip').value=s.cfg_ip;$('gw').value=s.cfg_gw;$('mask').value=s.cfg_mask;$('dns').value=s.cfg_dns;}}catch(e){off();}}
-async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});if(r.status==401){location='/login';return;}}catch(e){off();}setTimeout(upd,300);}
+async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});if(r.status==401){location='/login';return;}if(!r.ok){const m=document.getElementById('pm');m.textContent=await r.text();clearTimeout(m.t);m.t=setTimeout(()=>m.textContent='',8000);}}catch(e){off();}setTimeout(upd,300);}
 upd();setInterval(upd,2000);
 </script></body></html>)HTML";
 
@@ -1756,7 +1947,7 @@ void webRoot() {
 
 void webStatus() {
   if (!apiAuth()) return;
-  char js[1600];   // leghosszabb beállításokkal is elfér
+  char js[2048];   // leghosszabb beállításokkal kb. 1650 bájt
   buildState(js, sizeof js, true);
   web.send(200, "application/json; charset=utf-8", js);
 }
@@ -1766,6 +1957,14 @@ void webPower() {   // mint a gomb / Home Assistant: ugyanazok a szabályok
   if (web.arg("state") == "on" && sevFault != F_NONE) {   // DC / táp hiba után csak a fizikai gomb kapcsolhat be
     web.send(409, "text/plain; charset=utf-8", sevFault == F_DC ? "Mentett DC hiba: bekapcsolás csak a gombbal"
                                                                 : "Mentett tápfeszültség-hiba: bekapcsolás csak a gombbal");
+    return;
+  }
+  if (web.arg("state") == "on" && TEMP_MONITOR && tempHot) {
+    web.send(409, "text/plain; charset=utf-8", "A hűtőborda túlmelegedett: bekapcsolás csak lehűlés után");
+    return;
+  }
+  if (web.arg("state") == "on" && (otaBusy || otaRestartReq)) {
+    web.send(409, "text/plain; charset=utf-8", "Firmware-frissítés folyamatban");
     return;
   }
   if (web.arg("state") == "on") remoteOnReq = true;
@@ -2170,6 +2369,10 @@ void netInit() {   // beállítások betöltése, WiFi indítása, weboldal útv
   web.on("/api/trigger", HTTP_POST, webTrigger);
   web.on("/api/config", HTTP_POST, webConfig);
   web.on("/api/netip", HTTP_POST, webNetIp);
+#if OTA_ENABLED
+  web.on("/update", HTTP_POST, [] { otaReply(web, "/"); },
+         [] { otaUploadChunk(web, cookieOk() || web.authenticate("admin", ncfg.webPass)); });
+#endif
   web.onNotFound(webNotFound);
   web.begin();
   slogc("Halozat: %s\n", ncfg.ssid[0] ? "csatlakozas a mentett / secrets.h WiFi-hez" : "nincs WiFi beallitas, AP mod");
@@ -2196,9 +2399,217 @@ void netStatusLine() {
         !ncfg.mqttUri[0] ? "nincs beallitva" : (mqttUp ? "OK" : "nincs"));
 }
 #else
-void netEvent(const char *, const char *, ...) {}
 void netStart() {}
 void netStatusLine() {}
+#endif
+
+// ======================================================================= Eseménynapló (HOME_ASSISTANT nélkül; NVS-ben, a szerviz-AP weboldalán)
+#if LOG_ENABLED
+const uint32_t EVLOG_VER = 2;
+const int EVLOG_N = 24;
+struct EvEntry { uint32_t boot; uint32_t upS; uint16_t rep; char text[56]; };   // rep: ugyanez az esemény ismétlődött (összevonva)
+struct EvLog { uint32_t ver; uint16_t head, count; EvEntry e[EVLOG_N]; };
+EvLog evlog = {};
+bool evDirty = false;
+unsigned long evLastSave = 0;
+uint32_t bootNo = 0;
+portMUX_TYPE evMux = portMUX_INITIALIZER_UNLOCKED;   // a szerviz-AP task olvassa
+
+enum { EVS_PERIODIC, EVS_EVENT, EVS_RESTART };
+void evlogSave(int mode) {   // félóránként; új hibánál / kiesésnél azonnal (legfeljebb 30 s-onként); újraindítás előtt mindig
+  if (!evDirty) return;
+  if (mode == EVS_PERIODIC && millis() - evLastSave < 1800000UL) return;
+  if (mode == EVS_EVENT && evLastSave && millis() - evLastSave < 30000UL) return;
+  evLastSave = millis();
+  if (!prefs.begin("relay", false)) return;
+  if (prefs.putBytes("evlog", &evlog, sizeof evlog) == sizeof evlog) evDirty = false;
+  prefs.end();
+}
+
+void evlogLoad() {   // a loadSettings után: napló és indulásszámláló
+  if (!prefs.begin("relay", false)) return;
+  if (prefs.getBytes("evlog", &evlog, sizeof evlog) != sizeof evlog || evlog.ver != EVLOG_VER || evlog.head >= EVLOG_N || evlog.count > EVLOG_N) {
+    memset(&evlog, 0, sizeof evlog);
+    evlog.ver = EVLOG_VER;
+  }
+  bootNo = prefs.getUInt("bootNo", 0) + 1;
+  prefs.putUInt("bootNo", bootNo);
+  prefs.end();
+}
+
+void netEvent(const char *type, const char *fmt, ...) {
+  EvEntry e;
+  e.boot = bootNo;
+  e.upS = (uint32_t)(esp_timer_get_time() / 1000000LL);
+  e.rep = 0;
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(e.text, sizeof e.text, fmt, ap);
+  va_end(ap);
+  utf8Trim(e.text);
+  bool repeat = false;
+  portENTER_CRITICAL(&evMux);
+  EvEntry &last = evlog.e[(evlog.head + EVLOG_N - 1) % EVLOG_N];
+  if (evlog.count && last.boot == e.boot && !strcmp(last.text, e.text)) {   // ismétlődő esemény (pl. beragadt gomb): összevonva, nem írja tele a naplót / flash-t
+    repeat = true;
+    last.upS = e.upS;
+    if (last.rep < 0xFFFF) last.rep++;
+  } else {
+    evlog.e[evlog.head] = e;
+    evlog.head = (evlog.head + 1) % EVLOG_N;
+    if (evlog.count < EVLOG_N) evlog.count++;
+  }
+  portEXIT_CRITICAL(&evMux);
+  evDirty = true;
+  if (!repeat && (!strcmp(type, "fault") || !strcmp(type, "mains_loss"))) evlogSave(EVS_EVENT);
+}
+#elif !NET_ENABLED
+void netEvent(const char *, const char *, ...) {}
+#endif
+#if !LOG_ENABLED
+enum { EVS_PERIODIC, EVS_EVENT, EVS_RESTART };
+void evlogSave(int) {}
+void evlogLoad() {}
+#endif
+
+// ======================================================================= Szerviz-AP (HOME_ASSISTANT nélkül): frissítés és eseménynapló, 5-8 s gombnyomásra
+#if SERVICE_AP
+#ifndef AP_PASS
+#define AP_PASS "erosito123"
+#endif
+static_assert(sizeof(AP_PASS) - 1 >= 8 && sizeof(AP_PASS) - 1 <= 32, "AP_PASS: 8-32 karakter kell (WPA2)");
+const unsigned long SVC_MAX_MS  = 900000UL;   // a szerviz-AP legfeljebb ennyi ideig fut
+const unsigned long SVC_IDLE_MS = 300000UL;   // kliens nélkül ennyi idő után leáll
+WebServer web(80);
+DNSServer dns;
+char apSsid[24];
+volatile bool svcRunning = false;
+bool svcRoutes = false;
+
+bool svcAuth() {   // WPA2 (AP_PASS) + admin / AP_PASS
+  if (web.authenticate("admin", AP_PASS)) return true;
+  web.requestAuthentication(BASIC_AUTH, "Erosito");
+  return false;
+}
+
+void svcRoot() {
+  if (!svcAuth()) return;
+  const size_t HTML_LEN = 12000;   // csak a kérés idejére (24 bejegyzés, ékezetekkel és escape-pel is elfér)
+  char *html = (char *)malloc(HTML_LEN);
+  if (!html) { web.send(503, "text/plain", "kevés memória"); return; }
+  char line[200];
+  strlcpy(html, PAGE_HEAD, HTML_LEN);
+  strlcat(html, PAGE_CSS "</style></head><body><h1>Erősítő – szerviz</h1><section><table>", HTML_LEN);
+  snprintf(line, sizeof line, "<tr><td>Állapot</td><td>%s</td></tr><tr><td>Hiba</td><td%s>%s</td></tr>",
+           on ? "bekapcsolva" : "kikapcsolva", (faultActive || lockoutPending) ? " class=\"warn\"" : "",
+           (faultActive || lockoutPending) ? faultName(lastFault) : "nincs");
+  strlcat(html, line, HTML_LEN);
+  if (sevFault != F_NONE) strlcat(html, "<tr><td>Mentett súlyos hiba</td><td class=\"warn\">csak gombbal kapcsolható be</td></tr>", HTML_LEN);
+  if (TEMP_MONITOR) {
+    snprintf(line, sizeof line, "<tr><td>Hűtőborda</td><td%s>%s</td></tr>", tempHot ? " class=\"warn\"" : "",
+             tempHot ? "TÚLMELEGEDETT" : tempCooling ? "hűl" : "rendben");
+    strlcat(html, line, HTML_LEN);
+  }
+  snprintf(line, sizeof line, "<tr><td>Firmware</td><td>" FW_VERSION "</td></tr><tr><td>Alaplap</td><td>" BOARD_NAME "</td></tr>"
+           "<tr><td>Indulás / futásidő</td><td>%lu. / %lu perc</td></tr></table></section>",
+#if LOG_ENABLED
+           (unsigned long)bootNo,
+#else
+           0UL,
+#endif
+           (unsigned long)(esp_timer_get_time() / 60000000LL));
+  strlcat(html, line, HTML_LEN);
+#if LOG_ENABLED
+  strlcat(html, "<section><h2>Eseménynapló</h2><p class=\"dim\">Legújabb elöl. Indulás sorszáma · idő az indulástól. "
+                "Áramszünetkor az ESP újraindul (új sorszám).</p><table class=\"log\">", HTML_LEN);
+  EvLog copy;
+  portENTER_CRITICAL(&evMux);
+  copy = evlog;
+  portEXIT_CRITICAL(&evMux);
+  if (!copy.count) strlcat(html, "<tr><td class=\"dim\">nincs esemény</td></tr>", HTML_LEN);
+  for (int i = 0; i < copy.count; i++) {
+    const EvEntry &e = copy.e[(copy.head + EVLOG_N - 1 - i) % EVLOG_N];
+    char t[sizeof e.text * 6];   // HTML-escape
+    size_t j = 0;
+    for (const char *c = e.text; *c && j + 7 < sizeof t; c++) {
+      if (*c == '<') { memcpy(t + j, "&lt;", 4); j += 4; } else if (*c == '>') { memcpy(t + j, "&gt;", 4); j += 4; }
+      else if (*c == '&') { memcpy(t + j, "&amp;", 5); j += 5; } else t[j++] = *c;
+    }
+    t[j] = 0;
+    unsigned long u = e.upS;
+    snprintf(line, sizeof line, "<tr><td class=\"dim\">%lu. · %lu:%02lu:%02lu</td><td>", (unsigned long)e.boot, u / 3600, (u / 60) % 60, u % 60);
+    strlcat(html, line, HTML_LEN);
+    strlcat(html, t, HTML_LEN);
+    if (e.rep) {
+      snprintf(line, sizeof line, " <span class=\"dim\">(×%u, a legutóbbi ideje)</span>", (unsigned)e.rep + 1);
+      strlcat(html, line, HTML_LEN);
+    }
+    strlcat(html, "</td></tr>", HTML_LEN);
+  }
+  strlcat(html, "</table></section>", HTML_LEN);
+#endif
+#if OTA_ENABLED
+  strlcat(html, otaPossible() ? OTA_FORM : "<section><p class=\"warn\">Frissítés nem lehetséges: nincs OTA programterület (partitions.csv).</p></section>", HTML_LEN);
+#endif
+  strlcat(html, "<p class=\"dim\">A szerviz-AP 15 perc után (vagy 5 perc kliens nélkül) magától leáll.</p></body></html>", HTML_LEN);
+  web.send(200, "text/html; charset=utf-8", html);
+  free(html);
+}
+
+void svcNotFound() {   // captive portal: minden cím a szerviz-oldalra
+  web.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/");
+  web.send(302, "text/plain", "");
+}
+
+void svcTask(void *) {
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_AP);
+  WiFi.setSleep(false);
+  uint8_t mac[6];
+  WiFi.macAddress(mac);
+  snprintf(apSsid, sizeof apSsid, "Erosito-%02X%02X", mac[4], mac[5]);
+  bool ok = WiFi.softAP(apSsid, AP_PASS);
+  if (ok) {
+    WiFi.setTxPower(WIFI_TX_POWER);
+    dns.start(53, "*", WiFi.softAPIP());
+    if (!svcRoutes) {
+      svcRoutes = true;
+      web.on("/", HTTP_GET, svcRoot);
+#if OTA_ENABLED
+      web.on("/update", HTTP_POST, [] { otaReply(web, "/"); }, [] { otaUploadChunk(web, web.authenticate("admin", AP_PASS)); });
+#endif
+      web.onNotFound(svcNotFound);
+    }
+    web.begin();
+    slogc("SZERVIZ-AP: WiFi \"%s\", jelszo \"%s\", http://%s (admin)\n", apSsid, AP_PASS, WiFi.softAPIP().toString().c_str());
+    unsigned long t0 = millis(), idle = millis();
+    while (millis() - t0 < SVC_MAX_MS || otaBusy) {
+      web.handleClient();
+      dns.processNextRequest();
+      if (WiFi.softAPgetStationNum() > 0 || otaBusy) idle = millis();
+      else if (millis() - idle >= SVC_IDLE_MS) break;
+      vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    web.stop();
+    dns.stop();
+    WiFi.softAPdisconnect(true);
+  } else {
+    slogc("SZERVIZ-AP: inditas sikertelen\n");
+  }
+  WiFi.mode(WIFI_OFF);
+  slogc("SZERVIZ-AP: leallt\n");
+  svcRunning = false;
+  vTaskDelete(nullptr);
+}
+
+void svcStart() {   // a vezérlésből (gomb): ha még nem fut
+  if (svcRunning) { slogc("SZERVIZ-AP: mar fut\n"); return; }
+  svcRunning = true;
+  if (xTaskCreatePinnedToCore(svcTask, "svc", 8192, nullptr, AUX_PRIO, nullptr, AUX_CORE) != pdPASS) {
+    svcRunning = false;
+    slogc("SZERVIZ-AP: a task nem indithato (memoria)\n");
+  }
+}
 #endif
 
 // ======================================================================= Soros parancsok, kiírások
@@ -2221,6 +2632,8 @@ void printStatus() {
   if (SPEAKER_PROTECT) slogc("  HANGSZOROK: %s, DC: %s\n", spkOn ? "BE" : "KI", dcActive ? "VAN" : "nincs");
   if (RAIL_MONITOR) slogc("  EROSITO TAP: bal %s, jobb %s\n", rails[0].ok ? "OK" : "nincs", rails[1].ok ? "OK" : "nincs");
   if (sevFault != F_NONE) slogc("  MENTETT %s: bekapcsolas csak a fizikai gombbal\n", sevFault == F_DC ? "DC HIBA" : "TAP HIBA");
+  if (TEMP_MONITOR) slogc("  HUTOBORDA: %s\n", tempHot ? "TULMELEGEDETT" : tempCooling ? "hul" : "rendben");
+  slogc("  FIRMWARE: " FW_VERSION ", " BOARD_NAME "\n");
   if (MAINS_CHECK)
     slogc("  RL1 kimenet: %s%s, LOW minta: %u (kuszob %u)\n",
           !fbValid ? "meres..." : (fbPresent ? "halozat VAN" : "halozat nincs"),
@@ -2347,7 +2760,12 @@ void initInputs() {
   pinMode(PIN_BTN,  INPUT_PULLUP);
   pinMode(PIN_TRIG, INPUT_PULLUP);
   if (RAIL_MONITOR) { pinMode(PIN_RAIL_L, INPUT_PULLUP); pinMode(PIN_RAIL_R, INPUT_PULLUP); }
-  if (SPEAKER_PROTECT) pinMode(PIN_DC, INPUT_PULLUP);   // a külső 47k mellett: bekötés nélkül sincs hamis DC
+  if (SPEAKER_PROTECT) pinMode(PIN_DC, INPUT_PULLUP);
+  if (TEMP_MONITOR) {
+    pinMode(PIN_TEMP, INPUT_PULLUP);   // hőkapcsoló nélkül is nyitott = rendben
+    tempRaw = tempHot = digitalRead(PIN_TEMP) == LOW;   // induláskor szűrés nélkül: meleg hűtőbordán ne kapcsoljon be
+    tempRawT = millis();
+  }   // a külső 47k mellett: bekötés nélkül sincs hamis DC
   if (MAINS_CHECK) {
     pinMode(PIN_FB1, INPUT);   // külső 43k felhúzó
     mainsCmd();
@@ -2376,6 +2794,7 @@ void setup() {
   if (logQ) xTaskCreatePinnedToCore(logTask, "slog", 4096, nullptr, AUX_PRIO, &logTaskH, AUX_CORE);
   loopTaskH = xTaskGetCurrentTaskHandle();   // a setup és a loop ugyanabban a taskban fut
   bool nvsOk = loadSettings();
+  evlogLoad();
   initInputs();
   initWatchdog();
 
@@ -2386,6 +2805,8 @@ void setup() {
   unsigned long holdMs = powerLoss ? POWERUP_HOLD_MS : holdLoad();   // reset a várakozás alatt: folytatódik
   memInfoLoad();
   if (powerLoss) memInfoSave(0);
+  bool otaRestarted = (rr == ESP_RST_SW) && rtcOtaMark == OTA_MAGIC;   // WiFi-s frissítés utáni újraindulás
+  rtcOtaMark = 0;
   bool memRestarted = (rr == ESP_RST_SW) && (memInfo & 0x20000UL);   // a memória-őr indította újra
   bool memWasOn = memRestarted && (memInfo & 0x10000UL);
   int memReason = (int)((memInfo >> 8) & 0xFF);
@@ -2399,7 +2820,7 @@ void setup() {
     holdClear();
   }
 
-  slogc("\n=== Erosito bekapcsolo indul (" BOARD_NAME ", core %d.%d.%d, %s) ===\n", ESP_ARDUINO_VERSION_MAJOR,
+  slogc("\n=== Erosito bekapcsolo indul (FW " FW_VERSION ", " BOARD_NAME ", core %d.%d.%d, %s) ===\n", ESP_ARDUINO_VERSION_MAJOR,
         ESP_ARDUINO_VERSION_MINOR, ESP_ARDUINO_VERSION_PATCH, resetName(rr));
   slogc("TRIGGER: %s, %s; halozatfigyeles: %s\n", trig.stable == LOW ? "aktiv" : "nincs",
         trigOff ? "TILTVA" : "engedelyezve", MAINS_CHECK ? "BE" : "KI");
@@ -2417,6 +2838,7 @@ void setup() {
   netStart();
   netEvent("boot", "Indulás: %s%s", resetName(rr), powerHold ? ", áramszünet utáni várakozás" : "");
   if (memRestarted) netEvent("warning", "Memória miatti újraindítás: %s", memReasonName(memReason));
+  if (otaRestarted) { slogc("Frissites utani indulas (FW " FW_VERSION "): a relek KI maradnak\n"); netEvent("warning", "Frissítés után indult (FW " FW_VERSION ")"); }
   if (sevFault != F_NONE) netEvent("fault", "Mentett %s induláskor: bekapcsolás csak a gombbal", sevFault == F_DC ? "DC hiba" : "tápfeszültség-hiba");
   checkWarnings();
   if (lastWarnCount > 0) {
@@ -2438,6 +2860,7 @@ void setup() {
   } else if (memWasOn) {   // a memória-őr kapcsolta ki: a korábbi állapot visszaáll (minimális kikapcsolt idő után)
     if (powerHold) holdBtnUsed = true;
     switchOn("memoria ujrainditas utan", true);
+  } else if (otaRestarted) {   // frissítés után KI marad (a trigger következő aktív éle / gomb kapcsol be)
   } else if (memRestarted) {   // kikapcsolt relénél indult újra: KI is marad (a trigger következő aktív éle kapcsol be)
     slogc("Memoria miatti ujrainditas kikapcsolt relenel: KI marad\n");
   } else if (!powerHold && !trigOff && trig.stable == LOW && (crashReset || TRIGGER_ON_BOOT)) {
@@ -2463,10 +2886,32 @@ void memRestart(int reason, bool emergency) {   // szabályos újraindítás: re
         emergency ? "AZONNALI ujrainditas (relek KI, utana visszakapcsol)" : "szabalyos ujrainditas (relek KI-kapcsolt allapotban)");
   setState(false, "memoria ujrainditas");
   statsSave(true);
+  evlogSave(EVS_RESTART);
   if (powerHold) holdSave(timeLeft(holdStart, holdDur));
   uint32_t cnt = (memInfo & 0xFF) + 1;
   memInfoSave((cnt & 0xFF) | ((uint32_t)reason << 8) | (wasOn ? 0x10000UL : 0) | 0x20000UL);
   for (int i = 0; i < 4; i++) { esp_task_wdt_reset(); delay(50); }   // a napló kiírása
+  esp_restart();
+}
+
+void otaRestartCheck(unsigned long now) {   // sikeres WiFi-s frissítés után: a válasz elküldése, mentés, újraindítás KI-kapcsolt relékkel
+  static unsigned long reqT = 0;
+#if OTA_ENABLED
+  if (otaBusy && !otaRestartReq && now - otaLastChunk > 120000UL) {   // megszakadt kapcsolat, a webszerver nem jelezte
+    otaBusy = false;
+    slogc("OTA: a feltoltes elakadt, a bekapcsolas ujra engedelyezett\n");
+  }
+#endif
+  if (!otaRestartReq) return;
+  if (!reqT) { reqT = now ? now : 1; netEvent("warning", "Firmware-frissítés sikeres: újraindítás"); return; }
+  if (now - reqT < 1500) return;
+  slogc("FRISSITES: sikeres, ujrainditas (a relek KI maradnak)\n");
+  setState(false, "frissites");
+  statsSave(true);
+  evlogSave(EVS_RESTART);
+  if (powerHold) holdSave(timeLeft(holdStart, holdDur));
+  rtcOtaMark = OTA_MAGIC;
+  for (int i = 0; i < 4; i++) { esp_task_wdt_reset(); delay(50); }
   esp_restart();
 }
 
@@ -2548,6 +2993,7 @@ void handlePowerHold(unsigned long now, bool btnChanged) {   // áramszünet ut�
     if (mf != F_NONE) startFault(IN_FB1, mf);
     dcCheck();
     railCheck();
+    tempCheck();
   }
   if (!faultActive) holdButton(now, btnChanged);
   handleRemote(true);
@@ -2559,6 +3005,7 @@ void handleNormal(bool btnChanged, bool trigChanged) {
   if (mf != F_NONE && (on || !faultHold)) startFault(IN_FB1, mf);
   dcCheck();
   railCheck();
+  tempCheck();
   if (!faultActive && !faultHold) checkInputFaults();
   if (!faultActive) buttonLogic(btnChanged);
   handleRemote(false);
@@ -2575,6 +3022,11 @@ void handleNormal(bool btnChanged, bool trigChanged) {
     if (wasPaused && !autoPaused() && AUTO_ON_AFTER_FAULT && !on && !trigOff && trig.stable == LOW && !manualWait)
       switchOn("aktiv trigger, ismetlodo hiba utan stabil", false);
   }
+  if (tempAutoOn && TEMP_MONITOR && !tempHot && !tempCooling && !faultActive && !lockoutPending) {   // lehűlt: mint hiba után
+    tempAutoOn = false;
+    if (AUTO_ON_AFTER_FAULT && !on && !trigOff && trig.stable == LOW && !autoPaused() && !manualWait)
+      switchOn("aktiv trigger, a hutoborda lehult", false);
+  }
   if (lossStreak && !faultActive && millis() - lossLastT >= FAULT_STREAK_RESET_MS) {
     bool wasPaused = autoPaused();
     lossStreak = 0;
@@ -2585,6 +3037,7 @@ void handleNormal(bool btnChanged, bool trigChanged) {
 }
 
 void handleStatsTimer(unsigned long now) {   // halasztott mentés (STATS_MIN_GAP_MS), bekapcsolva óránként mentés
+  evlogSave(EVS_PERIODIC);
   if (stDirty && !on && now - stLastSave >= STATS_MIN_GAP_MS) statsSave();   // bekapcsolva a kikapcsolás / az óránkénti mentés viszi
   if (!on || now - stLastSave < STATS_SAVE_MS) return;
   statsAccount();
@@ -2603,6 +3056,7 @@ void loop() {
   mainsUpdate();
   dcUpdate();
   railUpdate();
+  tempUpdate();
   if (rl2On && !rl2Settled && now - rl2Time >= RL2_MIN_ON_MS) rl2Settled = true;   // letelt állapotok rögzítése:
   if (rl2On && !spkReady && now - rl2Time >= SPK_DELAY_MS) spkReady = true;
   if (minOffActive && !on && now - offTime >= MIN_OFF_MS) minOffActive = false;     // régi időbélyeg nem zavarhat be
@@ -2619,6 +3073,7 @@ void loop() {
   handleSerial();
   handleStatsTimer(now);
   memGuard(now);
+  otaRestartCheck(now);
   logWindow();
   delay(1);
 }

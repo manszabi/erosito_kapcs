@@ -14,7 +14,8 @@ ok()  { echo "  OK    $*"; }
 bad() { echo "  HIBA  $*"; FAIL=1; }
 CXX="g++ -std=gnu++17"
 
-mkino() { sed -e "s/#define HOME_ASSISTANT true/#define HOME_ASSISTANT $1/" -e "s/#define AMP_PROTECTION true/#define AMP_PROTECTION $2/" "$INO" > cur.ino; }
+mkino() { sed -e "s/#define HOME_ASSISTANT true/#define HOME_ASSISTANT $1/" -e "s/#define AMP_PROTECTION true/#define AMP_PROTECTION $2/" \
+              -e "s/#define WIFI_OTA       true/#define WIFI_OTA       ${3:-true}/" -e "s/#define EVENT_LOG      true/#define EVENT_LOG      ${4:-true}/" "$INO" > cur.ino; }
 VARS="C3_false_true C3_true_true S3_false_true S3_true_true C3_false_false C3_true_false S3_false_false S3_true_false"   # lap_HA_AMP
 
 echo "== 1. Fordítás (C3 / S3 x Home Assistant x AMP_PROTECTION x ESPmDNS van / nincs), -Wall -Wextra"
@@ -24,6 +25,11 @@ for board in C3 S3; do for ha in false true; do for amp in true false; do for md
   n=$($CXX -fsyntax-only -Wall -Wextra $F -x c++ -include Arduino.h $I -I. cur.ino 2>&1 | grep -c 'error\|warning')
   [ "$n" = 0 ] && ok "$board HA=$ha AMP=$amp mDNS=$md" || bad "$board HA=$ha AMP=$amp mDNS=$md: $n hiba / figyelmeztetes"
 done; done; done; done
+for board in C3 S3; do for ha in false true; do for ota in true false; do for lg in true false; do
+  F=""; [ $board = S3 ] && F="-DSIM_S3"; mkino $ha true $ota $lg
+  n=$($CXX -fsyntax-only -Wall -Wextra $F -x c++ -include Arduino.h -I"$T/stub" -I. cur.ino 2>&1 | grep -c 'error\|warning')
+  [ "$n" = 0 ] || bad "$board HA=$ha WIFI_OTA=$ota EVENT_LOG=$lg: $n hiba / figyelmeztetes"
+done; done; done; done; ok "WIFI_OTA x EVENT_LOG x HA x lap (16 kombinacio)"
 
 echo "== 2. Szimulátor fordítása (32 bites időtípusokkal, mint az ESP-n)"
 for v in $VARS; do
@@ -43,12 +49,17 @@ for v in C3_true_true S3_true_false; do for i in $(seq 20 28); do ./sim_$v $i > 
 
 echo "== 5. Célzott tesztek"
 for v in $VARS; do
-  TS='"62" "64 A" "64 B" "64 C" "64 D" "64 E" "64 F" "67 R" "67 H" "69" "70"'; case $v in *_true) TS="$TS \"65\" \"66\" \"67\"";; esac
+  TS='"62" "64 A" "64 B" "64 C" "64 D" "64 E" "64 F" "67 R" "67 H" "69" "70" "71" "71 R" "71 P" "72" "73" "73 B"'; case $v in *_true) TS="$TS \"65\" \"66\" \"67\"";; esac
   eval "set -- $TS"
   for t in "$@"; do r=$(./sim_$v $t 2>&1 | tail -1); case "$r" in *RENDBEN*) ;; *) bad "$v $t: $r";; esac; done
-  case $v in *_true) ok "$v: sorozatos kiesés, memória-őr, hangszóróvédő, tápfigyelés, mentett hiba, gomb, lábkiosztás";;
-             *) ok "$v: sorozatos kiesés, memória-őr, mentett hiba, gomb, régi lábkiosztás (védelem nélkül)";; esac
+  case $v in *_true) ok "$v: sorozatos kiesés, memória-őr, hangszóróvédő, tápfigyelés, hűtőborda, mentett hiba, gomb, lábkiosztás, frissítés / szerviz-AP";;
+             *) ok "$v: sorozatos kiesés, memória-őr, mentett hiba, gomb, régi lábkiosztás (védelem nélkül), frissítés / szerviz-AP";; esac
 done
+for c in "true false" "false true"; do   # szerviz-AP csak frissítéssel / csak naplóval
+  set -- $c; mkino false true $1 $2 && ./mk32.sh cur.ino && $CXX -O2 -w -I"$T/stub_mdns" -I"$T/stub" -I. sim.cpp -o sim_svc 2> build_err.txt || { bad "sim WIFI_OTA=$1 EVENT_LOG=$2"; continue; }
+  r=$(./sim_svc 72 2>&1 | tail -1); case "$r" in *RENDBEN*) ok "szerviz-AP WIFI_OTA=$1 EVENT_LOG=$2";; *) bad "szerviz-AP WIFI_OTA=$1 EVENT_LOG=$2: $r";; esac
+done
+mkino false true false false && ./mk32.sh cur.ino && $CXX -O2 -w -I"$T/stub_mdns" -I"$T/stub" -I. sim.cpp -o sim_svc 2> build_err.txt && r=$(./sim_svc 72 2>&1 | tail -1) && case "$r" in *RENDBEN*) ok "WIFI_OTA=false EVENT_LOG=false: nincs szerviz-AP";; *) bad "nincs szerviz-AP: $r";; esac
 sed -n '/IPCFG_PURE_BEGIN/,/IPCFG_PURE_END/p' "$INO" > ip_pure.inc
 $CXX -O2 -w "$T/sim/iptest.cpp" -I. -o iptest && r=$(./iptest | tail -1) && case "$r" in *helyes*) ok "fix IP ellenőrzés: $r";; *) bad "fix IP: $r";; esac
 
