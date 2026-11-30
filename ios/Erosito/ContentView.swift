@@ -31,6 +31,7 @@ struct ContentView: View {
                             Label("Be", systemImage: "power").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent).tint(.green)
+                        .disabled(client.status?.isLatched == true)   // mentett DC / táp hiba: csak a fizikai gomb
                         Button { Task { await client.setPower(false) } } label: {
                             Label("Ki", systemImage: "power").frame(maxWidth: .infinity)
                         }
@@ -38,6 +39,11 @@ struct ContentView: View {
                     }
                     .controlSize(.large)
                     .disabled(client.status == nil || client.busy)
+                    if client.status?.isLatched == true {
+                        Label("Mentett DC / tápfeszültség-hiba: bekapcsolni csak az erősítő gombjával lehet (hosszú nyomás).",
+                              systemImage: "hand.raised.fill")
+                            .font(.callout).foregroundStyle(.red)
+                    }
                     Toggle("Trigger figyelés", isOn: Binding(
                         get: { client.status?.triggerEnabled ?? false },
                         set: { newValue in Task { await client.setTrigger(newValue) } }))
@@ -46,7 +52,7 @@ struct ContentView: View {
                 if let s = client.status {
                     Section("Állapot") {
                         row("Trigger jel", s.trigger == "ON" ? "aktív" : "nincs")
-                        if let l = s.latched, l != "nincs" { row("Mentett súlyos hiba", l, alert: true) }
+                        if s.isLatched, let l = s.latched { row("Mentett súlyos hiba", l, alert: true) }
                         row("NTC áthidalva (RL2)", s.rl2 == "ON" ? "igen" : "nem")
                         if let spk = s.spk, !spk.isEmpty { row("Hangszórók", spk == "ON" ? "csatlakoztatva" : "leválasztva") }
                         if s.dc == "ON" { row("DC a hangszórókimeneten", "VAN", alert: true) }
