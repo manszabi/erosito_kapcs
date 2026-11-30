@@ -9,18 +9,27 @@ Toroidtrafós erősítő be- és kikapcsolása gombbal vagy 12 V-os triggerrel, 
 
 A program a XIAO D-lábneveit használja, így a bekötés **mindkét lapon azonos**; a GPIO-számot a kiválasztott alaplap határozza meg.
 
-| Láb | C3 GPIO | S3 GPIO | Funkció |
-|---|---|---|---|
-| D1 | 3 | 2 | LED (tranzisztorral, HIGH = világít) |
-| D9 | 9 | 8 | Gomb a GND-re (felhúzó); C3-on a BOOT gombbal párhuzamos: induláskor nyomva letöltő mód |
-| D2 | 4 | 3 | Bal erősítő táp: 2 optó (+/− ág) sorban, LOW = rendben |
-| D6 | 21 | 43 | Jobb erősítő táp: ugyanígy, 1k soros ellenállással (TX láb) |
-| D3 | 5 | 4 | Trigger optó, LOW = aktív (10k felhúzó) |
-| D4 | 6 | 5 | Hálózatfigyelő optó, LOW = van hálózat (43k felhúzó) |
-| D5 | 7 | 6 | RL2 tranzisztor |
-| D10 | 10 | 9 | RL1 tranzisztor |
-| D7 | 20 | 44 | Hangszórórelék (bal + jobb) tranzisztora |
-| D8 | 8 | 7 | Hangszóróvédő: 2 optó (bal, jobb) közösítve, LOW = DC (47k felhúzó, 100 nF) |
+A program elején két kapcsoló van:
+
+```cpp
+#define HOME_ASSISTANT true   // WiFi, weboldal, MQTT
+#define AMP_PROTECTION true   // hangszóróvédő (DC-érzékelő, hangszórórelé) + erősítő-tápfigyelés, új lábkiosztás
+```
+
+| Láb | C3 GPIO | S3 GPIO | `AMP_PROTECTION true` | `AMP_PROTECTION false` (régi kiosztás) |
+|---|---|---|---|---|
+| D1 | 3 | 2 | LED (tranzisztorral, HIGH = világít) | ugyanaz |
+| D2 | 4 | 3 | Bal erősítő táp: 2 optó (+/− ág) sorban, LOW = rendben | **Gomb** a GND-re (belső felhúzó) |
+| D3 | 5 | 4 | Trigger optó, LOW = aktív (10k felhúzó) | ugyanaz |
+| D4 | 6 | 5 | Hálózatfigyelő optó, LOW = van hálózat (43k felhúzó) | ugyanaz |
+| D5 | 7 | 6 | RL2 tranzisztor | ugyanaz |
+| D6 | 21 | 43 | Jobb erősítő táp: ugyanígy, 1k soros ellenállással (TX láb) | szabad |
+| D7 | 20 | 44 | Hangszórórelék (bal + jobb) tranzisztora | szabad |
+| D8 | 8 | 7 | Hangszóróvédő: 2 optó (bal, jobb) közösítve, LOW = DC (47k felhúzó, 100 nF) | szabad |
+| D9 | 9 | 8 | **Gomb** a GND-re (felhúzó); C3-on a BOOT gombbal párhuzamos: induláskor nyomva letöltő mód | szabad |
+| D10 | 10 | 9 | RL1 tranzisztor | ugyanaz |
+
+`AMP_PROTECTION false` esetén a hangszóróvédő és a tápfigyelés programrészei nem működnek (a D6–D9 lábakat a program nem használja), a webes / app / Home Assistant felület nem mutatja őket; minden más (relék, trigger, hálózatfigyelés, hibakezelés, hálózat) ugyanaz.
 
 A relé-tranzisztorok bázisán legyen lehúzó ellenállás, hogy reset alatt ne kattanjanak be.
 

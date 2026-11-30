@@ -13,9 +13,11 @@ struct PinInit{ PinInit(){ pins[D8]=1; } } pinInit_;
 int prevRL1=0, prevRL2=0;
 unsigned long millis(){return (uint32_t)T;}
 void step(); void delay(unsigned long ms){ for(unsigned long i=0;i<ms;i++){T++; step();} }
-void digitalWrite(int p,int v){pins[p]=v;}
+long pinWrites[64]; long badPin=0;
+void digitalWrite(int p,int v){ if(p<0||p>=64){ badPin++; return; } pinWrites[p]++; pins[p]=v;}
 bool railFail[2]={false,false}; bool railPow=false, railChg=false; unsigned long railUpSince=0, railDownSince=0;
-int digitalRead(int p){ if(p==D2||p==D6){ return (railChg && !railFail[p==D6]) ? LOW : HIGH; } if(p==D4){ if(mains && rl1()){ return ((T%10)<(unsigned)hiMs)?HIGH:LOW; } return HIGH;} return pins[p]; }
+int railPinL=-2, railPinR=-2; extern long badPin;   // a main() allitja be a program lábkiosztásából (AMP_PROTECTION)
+int digitalRead(int p){ if(p<0||p>=64){ badPin++; return HIGH; } if(p==railPinL||p==railPinR){ return (railChg && !railFail[p==railPinR]) ? LOW : HIGH; } if(p==D4){ if(mains && rl1()){ return ((T%10)<(unsigned)hiMs)?HIGH:LOW; } return HIGH;} return pins[p]; }
 void pinMode(int,int){}
 S_ Serial;
 long nvsBegins=0; bool Preferences::begin(const char*,bool){ nvsBegins++; static int f=getenv("NVSFAIL")?1:0; return !f;} void Preferences::end(){}
@@ -170,7 +172,7 @@ void checkInv(Stress &x){
   if(faultActive){ if(!x.pf){ x.faultToggles=0; x.faultOnSince=T; } if(led!=x.pled) x.faultToggles++;
     if(r1 && T - x.faultOnSince > FAULT_BLINK_MS + 5) x.bad("hiba-villogas alatt a relek tul sokaig be"); }
   if(!faultActive && x.pf){ x.faultBlinks++; if(x.faultToggles < 6) x.bad("hibanal a LED nem villogott"); }
-  { for(int i=0;i<2;i++){ bool hi = digitalRead(i?D6:D2)==HIGH; if(hi){ if(!x.railHighSince[i]) x.railHighSince[i]=T; } else x.railHighSince[i]=0; }
+  if(RAIL_MONITOR){ for(int i=0;i<2;i++){ bool hi = digitalRead(i?PIN_RAIL_R:PIN_RAIL_L)==HIGH; if(hi){ if(!x.railHighSince[i]) x.railHighSince[i]=T; } else x.railHighSince[i]=0; }
     auto hiFor=[&](int i){ return x.railHighSince[i] ? T - x.railHighSince[i] : 0UL; };
     if(spk() && (hiFor(0) > RAIL_FILTER_MS + 2 || hiFor(1) > RAIL_FILTER_MS + 2)) x.bad("hangszorok hianyzo erosito-tap mellett");
     bool fr = faultActive && lastFault==F_RAIL;
@@ -235,6 +237,7 @@ void setBtn(bool down){ pins[PIN_BTN]=down?LOW:HIGH; } void setTrig(bool a){ pin
 #include "week.inc"
 int main(int argc,char**argv){
   int sc=atoi(argv[1]);
+  if(RAIL_MONITOR){ railPinL=PIN_RAIL_L; railPinR=PIN_RAIL_R; }
   if(sc==68) return weekMain(argc,argv);
   pins[PIN_BTN]=HIGH; pins[D3]=HIGH;
   if(sc==1){ puts("== S1: POWERON, trigger aktiv -> 120 s varakozas, LED felvillan, gomb hatastalan");
@@ -485,6 +488,31 @@ int main(int argc,char**argv){
       argv[2], hours, rr, X.viol, X.ons, X.rl2s, X.presses, X.longPresses, X.trgToggles, X.drops, (unsigned long)st.faults, (unsigned long)st.mainsLoss, X.faultBlinks, X.fastOffs, nvs/hours);
     printf("  hangszorok BE %ld, DC tuske %ld, valodi DC %ld, DC-hiba %ld, tap tuske %ld, valodi tapkieses %ld, tap-hiba %ld, mentett hiba %ld\n", X.spkOns, X.dcGlitches, X.dcEvents, X.dcFaults, X.railGlitch, X.railEvents, X.railFaults, X.sevBlocks);
     return X.viol?1:0; }
+  if(sc==70){   // labkiosztas: AMP_PROTECTION be / ki
+    quiet=!getenv("LOUD"); rr=ESP_RST_EXT; pins[PIN_BTN]=HIGH; setTrig(false); int fails=0;
+    auto ok=[&](bool c,const char*t){ printf("  %s %s\n", c?"OK  ":"HIBA", t); if(!c) fails++; };
+    auto runTo=[&](unsigned long t){ while(T<t) loop(); };
+    setup();
+#if NET_ENABLED
+    netInit(); scen=[]{ static unsigned long lp=0; if(T-lp>=50){lp=T; netPoll();} };
+#endif
+    runTo(6000);
+    if(AMP_PROTECTION) ok(PIN_BTN==D9 && PIN_RAIL_L==D2 && PIN_RAIL_R==D6 && PIN_SPK==D7 && PIN_DC==D8, "uj labkiosztas: gomb D9, tap D2 / D6, hangszoro D7, DC D8");
+    else ok(PIN_BTN==D2 && !SPEAKER_PROTECT && !RAIL_MONITOR, "regi labkiosztas: gomb D2, vedelem nelkul");
+    ok(PIN_LED==D1 && PIN_TRIG==D3 && PIN_FB1==D4 && PIN_RL2==D5 && PIN_RL1==D10, "kozos labak: LED D1, trigger D3, optó D4, RL2 D5, RL1 D10");
+    setBtn(true); runTo(T+700); setBtn(false); runTo(T+3500);
+    ok(rl1() && rl2(), "gombbal bekapcsol (a kivalasztott gomblabon)");
+    if(AMP_PROTECTION) ok(pins[D7]==HIGH, "hangszorok BE (D7)");
+    else {
+      ok(pinWrites[D6]==0 && pinWrites[D7]==0 && pinWrites[D8]==0 && pinWrites[D9]==0, "a D6-D9 labakat a program nem irja");
+      pins[D8]=LOW; pins[D6]=LOW; runTo(T+5000); ok(rl1() && !faultActive && sevFault==F_NONE, "D8 / D6 LOW: nincs hatasa (nincs DC- / tapfigyeles)"); pins[D8]=HIGH; pins[D6]=HIGH;
+#if NET_ENABLED
+      { char js[1700]; buildState(js,sizeof js,true); ok(strstr(js,"\"spk\":\"\"")&&strstr(js,"\"rail_l\":\"\""), "allapot: hangszoro / tap mezok uresek"); }
+#endif
+    }
+    setBtn(true); runTo(T+700); setBtn(false); runTo(T+3000); ok(!rl1(), "gombbal kikapcsol");
+    ok(badPin==0, "nincs ervenytelen labra iras / olvasas");
+    printf("70: %s (%d hiba)\n", fails?"BUKOTT":"RENDBEN", fails); return fails; }
   if(sc==69){   // gomb: be / ki elengedeskor; 5-8 s nyomas = halozati beallitasok torlese
     quiet=!getenv("LOUD"); rr=ESP_RST_EXT; pins[PIN_BTN]=HIGH; setTrig(false); int fails=0;
     auto ok=[&](bool c,const char*t){ printf("  %s %s\n", c?"OK  ":"HIBA", t); if(!c) fails++; };
