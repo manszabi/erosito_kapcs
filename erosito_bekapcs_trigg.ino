@@ -1,6 +1,8 @@
 // XIAO ESP32-C3 / ESP32-S3 erősítő-bekapcsoló: gomb + 12 V trigger, RL1 (NTC lágyindítás) majd RL2 (NTC áthidalás), hálózatfigyelés, hibakezelés, weboldal, Home Assistant
 
 #define HOME_ASSISTANT true   // false: a WiFi, a weboldal és az MQTT be sem fordul
+#define AMP_PROTECTION true   // true: hangszóróvédő (DC-érzékelő, hangszórórelé) és erősítő-tápfigyelés, új lábkiosztás (gomb: D9)
+                              // false: ezek nélkül, a régi lábkiosztással (gomb: D2)
 
 #include <Arduino.h>
 #include <Preferences.h>
@@ -68,17 +70,22 @@ const UBaseType_t AUX_PRIO = 0;  // a vezérlés (1) alatt: C3-on a hálózat se
 
 // ======================================================================= Lábak (XIAO D-nevek: a bekötés mindkét lapon azonos)
 const int PIN_LED  = D1;   // LED tranzisztor (HIGH = világít)                           C3: GPIO3,  S3: GPIO2
-const int PIN_BTN  = D9;   // gomb GND-re, felhúzó (C3: a BOOT gombbal párhuzamos;       C3: GPIO9,  S3: GPIO8
-                           // induláskor nyomva = letöltő mód, mint a BOOT gomb)
-const int PIN_RAIL_L = D2; // bal erősítő táp: 2 opto (+/- ág) sorban, LOW = mindkét ág OK  C3: GPIO4,  S3: GPIO3
-const int PIN_RAIL_R = D6; // jobb erősítő táp, ugyanígy, 1k soros ellenállással (TX láb)   C3: GPIO21, S3: GPIO43
 const int PIN_TRIG = D3;   // trigger opto, LOW = aktív, 10k felhúzó                     C3: GPIO5,  S3: GPIO4
 const int PIN_FB1  = D4;   // RL1 kimenet opto (CNY17-3 + DB106 + 3x43k), LOW = hálózat  C3: GPIO6,  S3: GPIO5
 const int PIN_RL2  = D5;   // RL2 tranzisztor                                            C3: GPIO7,  S3: GPIO6
 const int PIN_RL1  = D10;  // RL1 tranzisztor                                            C3: GPIO10, S3: GPIO9
+#if AMP_PROTECTION
+const int PIN_BTN  = D9;   // gomb GND-re, felhúzó (C3: a BOOT gombbal párhuzamos;       C3: GPIO9,  S3: GPIO8
+                           // induláskor nyomva = letöltő mód, mint a BOOT gomb)
+const int PIN_RAIL_L = D2; // bal erősítő táp: 2 opto (+/- ág) sorban, LOW = mindkét ág OK  C3: GPIO4,  S3: GPIO3
+const int PIN_RAIL_R = D6; // jobb erősítő táp, ugyanígy, 1k soros ellenállással (TX láb)   C3: GPIO21, S3: GPIO43
 const int PIN_SPK  = D7;   // hangszórórelék (bal + jobb) tranzisztora, bázis 10k lehúzó C3: GPIO20, S3: GPIO44
 const int PIN_DC   = D8;   // hangszóróvédő: 2 opto (LTV814) közösítve, LOW = DC        C3: GPIO8 (indítási láb:
                            // 47k felhúzó + 100 nF kell, induláskor ne legyen LOW),          S3: GPIO7
+#else
+const int PIN_BTN  = D2;   // gomb GND-re, belső felhúzó                                 C3: GPIO4,  S3: GPIO3
+const int PIN_RAIL_L = -1, PIN_RAIL_R = -1, PIN_SPK = -1, PIN_DC = -1;   // nincs használva (D6-D9 szabad)
+#endif
 
 // ======================================================================= Beállítások
 // Relék, indulás
@@ -90,13 +97,13 @@ const bool          TRIGGER_ON_BOOT  = true;     // induláskor aktív triggerre
 const bool          BROWNOUT_IS_POWERLOSS = true; // brownout reset = áramszünet (különben fagyás)
 
 // Hangszóróvédő
-const bool          SPEAKER_PROTECT  = true;     // false: a D7 / D8 nincs használva
+const bool          SPEAKER_PROTECT  = AMP_PROTECTION;   // a program elején: AMP_PROTECTION
 const unsigned long SPK_DELAY_MS     = 1000;     // az RL2 után ennyivel kapcsolnak a hangszórók (mint az RL2 késleltetése)
 const unsigned long DC_FILTER_MS     = 20;       // ennyi ideig folyamatos LOW = DC (relé-zavar ellen)
 const unsigned long DC_START_WAIT_MS = 2000;     // bekapcsoláskor ennyi ideig várhat a DC megszűnésére a hangszórók előtt
 
 // Erősítő-tápfigyelés (erősítőnként +/- ág, Zener-küszöbbel)
-const bool          RAIL_MONITOR     = true;     // false: a D2 / D6 nincs használva
+const bool          RAIL_MONITOR     = AMP_PROTECTION;   // a program elején: AMP_PROTECTION
 const unsigned long RAIL_FILTER_MS   = 50;       // ennyi ideig tartó állapot számít (brumm, zaj ellen)
 const unsigned long RAIL_START_WAIT_MS = 1000;   // a hangszórók csatlakozásakor ennyit várhat még a tápra
 

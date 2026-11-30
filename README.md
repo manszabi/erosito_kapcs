@@ -9,18 +9,27 @@ Toroidtrafós erősítő be- és kikapcsolása gombbal vagy 12 V-os triggerrel, 
 
 A program a XIAO D-lábneveit használja, így a bekötés **mindkét lapon azonos**; a GPIO-számot a kiválasztott alaplap határozza meg.
 
-| Láb | C3 GPIO | S3 GPIO | Funkció |
-|---|---|---|---|
-| D1 | 3 | 2 | LED (tranzisztorral, HIGH = világít) |
-| D9 | 9 | 8 | Gomb a GND-re (felhúzó); C3-on a BOOT gombbal párhuzamos: induláskor nyomva letöltő mód |
-| D2 | 4 | 3 | Bal erősítő táp: 2 optó (+/− ág) sorban, LOW = rendben |
-| D6 | 21 | 43 | Jobb erősítő táp: ugyanígy, 1k soros ellenállással (TX láb) |
-| D3 | 5 | 4 | Trigger optó, LOW = aktív (10k felhúzó) |
-| D4 | 6 | 5 | Hálózatfigyelő optó, LOW = van hálózat (43k felhúzó) |
-| D5 | 7 | 6 | RL2 tranzisztor |
-| D10 | 10 | 9 | RL1 tranzisztor |
-| D7 | 20 | 44 | Hangszórórelék (bal + jobb) tranzisztora |
-| D8 | 8 | 7 | Hangszóróvédő: 2 optó (bal, jobb) közösítve, LOW = DC (47k felhúzó, 100 nF) |
+A program elején két kapcsoló van:
+
+```cpp
+#define HOME_ASSISTANT true   // WiFi, weboldal, MQTT
+#define AMP_PROTECTION true   // hangszóróvédő (DC-érzékelő, hangszórórelé) + erősítő-tápfigyelés, új lábkiosztás
+```
+
+| Láb | C3 GPIO | S3 GPIO | `AMP_PROTECTION true` | `AMP_PROTECTION false` (régi kiosztás) |
+|---|---|---|---|---|
+| D1 | 3 | 2 | LED (tranzisztorral, HIGH = világít) | ugyanaz |
+| D2 | 4 | 3 | Bal erősítő táp: 2 optó (+/− ág) sorban, LOW = rendben | **Gomb** a GND-re (belső felhúzó) |
+| D3 | 5 | 4 | Trigger optó, LOW = aktív (10k felhúzó) | ugyanaz |
+| D4 | 6 | 5 | Hálózatfigyelő optó, LOW = van hálózat (43k felhúzó) | ugyanaz |
+| D5 | 7 | 6 | RL2 tranzisztor | ugyanaz |
+| D6 | 21 | 43 | Jobb erősítő táp: ugyanígy, 1k soros ellenállással (TX láb) | szabad |
+| D7 | 20 | 44 | Hangszórórelék (bal + jobb) tranzisztora | szabad |
+| D8 | 8 | 7 | Hangszóróvédő: 2 optó (bal, jobb) közösítve, LOW = DC (47k felhúzó, 100 nF) | szabad |
+| D9 | 9 | 8 | **Gomb** a GND-re (felhúzó); C3-on a BOOT gombbal párhuzamos: induláskor nyomva letöltő mód | szabad |
+| D10 | 10 | 9 | RL1 tranzisztor | ugyanaz |
+
+`AMP_PROTECTION false` esetén a hangszóróvédő és a tápfigyelés programrészei nem működnek (a D6–D9 lábakat a program nem használja), a webes / app / Home Assistant felület nem mutatja őket; minden más (relék, trigger, hálózatfigyelés, hibakezelés, hálózat) ugyanaz.
 
 A relé-tranzisztorok bázisán legyen lehúzó ellenállás, hogy reset alatt ne kattanjanak be.
 
@@ -42,6 +51,8 @@ A relé-tranzisztorok bázisán legyen lehúzó ellenállás, hogy reset alatt n
 Az ellenállások 0,6 W-osak. A hálózati és a 3,3 V-os oldal között legalább 6 mm legyen.
 
 ## Hangszóróvédő
+
+*Csak `AMP_PROTECTION true` mellett.*
 
 DC-érzékelő csatornánként (LTV814 / PC814: AC-bemenetű optó, mindkét polaritást érzékeli):
 
@@ -77,9 +88,11 @@ DC-érzékelő csatornánként (LTV814 / PC814: AC-bemenetű optó, mindkét pol
 - **Kikapcsolás, hálózatkiesés, bármilyen hiba:** a hangszórók elsőként (ugyanabban a ms-ban) válnak le.
 - **DC a kimeneten** (20 ms szűrés, `DC_FILTER_MS`): a hangszórók és a relék azonnal KI, hibajelzés (LED, napló, weboldal, Home Assistant). Utána **csak a fizikai gomb** kapcsolhat be (lásd: Súlyos hiba).
 - **Bekapcsoláskor DC** (pl. bekapcsolási tranziens): a hangszórók legfeljebb 2 s-ig várnak (`DC_START_WAIT_MS`); ha addig nem szűnik meg, hiba.
-- A rövid (20 ms alatti) tüske nem hiba. `SPEAKER_PROTECT = false`: a D7 / D8 nincs használva.
+- A rövid (20 ms alatti) tüske nem hiba.
 
 ## Erősítő-tápfigyelés
+
+*Csak `AMP_PROTECTION true` mellett.*
 
 Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik a −36 V-os ágat figyeli, 24 V-os Zener-küszöbbel. A két optó kimenete sorban: a láb csak akkor LOW, ha mindkét ág rendben van.
 
@@ -94,10 +107,12 @@ Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik 
 - 36 V-on kb. 5 mA LED-áram; a küszöb kb. 26 V (hálózati −10% és terhelés alatti esés mellett is van tartalék). A brumm völgyeit a program 50 ms-os szűrése elnyeli.
 - A hangszórók csak akkor csatlakoznak, ha mindkét erősítő tápja rendben van (a bekapcsoláskor legfeljebb +1 s várakozás, `RAIL_START_WAIT_MS`).
 - Működés közben kieső táp (pl. kiolvadt biztosíték, hibás egyenirányító): 50 ms után a hangszórók és a relék azonnal KI, hibajelzés („nincs tápfeszültség: bal / jobb erősítő”); újra **csak a fizikai gomb** kapcsolhat be (lásd: Súlyos hiba).
-- **`RAIL_MONITOR = false`, amíg nincs bekötve** (különben a hangszórók nem csatlakoznak, és minden bekapcsolás tápfeszültség-hibával ér véget).
+- **`AMP_PROTECTION false`, amíg a hangszóróvédő és a tápfigyelés nincs bekötve** (különben a hangszórók nem csatlakoznak, és minden bekapcsolás tápfeszültség-hibával ér véget).
 - A D6 a soros port TX lába: induláskor az ESP kiír rá, ezért kell az 1k soros ellenállás. A D2 a C3-on szabad láb; az S3-on (GPIO3) csak egy külön beégetett eFuse esetén lenne indítási láb (alapból nem).
 
 ## Súlyos hiba (DC a kimeneten, erősítő-táp hiba)
+
+*A hibát a hangszóróvédő és a tápfigyelés jelzi (`AMP_PROTECTION true`); egy korábban mentett hiba a kapcsoló állásától függetlenül a gombbal nyugtázható.*
 
 Felügyelet nélkül sem kapcsolhat vissza az erősítő:
 
@@ -268,7 +283,8 @@ A program hónapokig, évekig megszakítás nélkül futhat:
 ## Fordítás
 
 - Arduino-ESP32 core 3.x vagy újabb (fejlesztve: **4.0.0 / ESP-IDF 6.1**), alaplap: **XIAO_ESP32C3** vagy **XIAO_ESP32S3** (más alaplapra a program nem fordul le)
-- Eszközök → **USB CDC On Boot: Enabled**
+- Eszközök → **USB CDC On Boot: Enabled** (`AMP_PROTECTION true` mellett kötelező: a D6 / D7 a soros port lábai, enélkül a program nem fordul le)
+- A program elején: `HOME_ASSISTANT` (hálózat) és `AMP_PROTECTION` (hangszóróvédő + tápfigyelés, lábkiosztás) be / ki.
 - Soros napló 115200 baud. Az `s` parancs a hálózatfigyelő optó LOW mintaszámát is kiírja (bekapcsolt állapotban normálisan kb. 28–37).
 - `MAINS_CHECK = true`: optó nélkül állítsd `false`-ra.
 
