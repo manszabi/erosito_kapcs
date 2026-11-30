@@ -6,6 +6,8 @@
 #define WIFI_OTA       true   // frissítés WiFi-n (.bin feltöltés, csak kikapcsolt erősítőnél): HOME_ASSISTANT true -> a weboldalról
                               //       (IP-cím); HOME_ASSISTANT false -> csak a szerviz-AP módban (5-8 s gombnyomás)
 #define EVENT_LOG      true   // eseménynapló: csak HOME_ASSISTANT false mellett, a szerviz-AP weboldalán (HA-val ott a napló)
+#define TEMP_SWITCH_NC true   // hűtőborda-hőkapcsoló (AMP_PROTECTION): true = normálisan ZÁRT (TOMIC AM03-80), sorba kötve,
+                              //       melegen / szakadt vezetéknél HIGH; false = normálisan NYITOTT, párhuzamosan, melegen LOW
 #define FW_VERSION "2026.11.30"
 
 #include <Arduino.h>
@@ -103,7 +105,7 @@ const int PIN_RAIL_R = D6; // jobb erősítő táp, ugyanígy, 1k soros ellenál
 const int PIN_SPK  = D7;   // hangszórórelék (bal + jobb) tranzisztora, bázis 10k lehúzó C3: GPIO20, S3: GPIO44
 const int PIN_DC   = D0;   // hangszóróvédő: 2 opto (LTV814) közösítve, LOW = DC        C3: GPIO2 (indítási láb: induláskor
                            // HIGH kell - a 47k felhúzó tartja, DC csak bekapcsolt erősítőnél), S3: GPIO1
-const int PIN_TEMP = D8;   // hűtőborda hőkapcsoló(k) a GND-re, 10k felhúzó; TEMP_SWITCH_NC szerint (lent)
+const int PIN_TEMP = D8;   // hűtőborda hőkapcsoló(k) a GND-re, 10k felhúzó; TEMP_SWITCH_NC szerint (a program elején)
                            // C3: GPIO8 (normál indításnál közömbös, LOW-on is elindul), S3: GPIO7
 #else
 const int PIN_BTN  = D2;   // gomb GND-re, belső felhúzó                                 C3: GPIO4,  S3: GPIO3
@@ -131,10 +133,8 @@ const unsigned long RAIL_FILTER_MS   = 50;       // ennyi ideig tartó állapot 
 const unsigned long RAIL_START_WAIT_MS = 1000;   // a hangszórók csatlakozásakor ennyit várhat még a tápra
 
 // Hűtőborda-hőkapcsoló (a program elején: AMP_PROTECTION)
-// true:  normálisan ZÁRT (pl. TOMIC AM03-80: 80 °C-on nyit, 65 °C-on zár), a két borda kapcsolója SORBA kötve:
-//        hidegen LOW, melegen (vagy szakadt vezetéknél) HIGH = túlmelegedés; biztonságos irány
-// false: normálisan NYITOTT (pl. KSD301 NO), a kapcsolók PÁRHUZAMOSAN: melegen LOW = túlmelegedés
-const bool          TEMP_SWITCH_NC   = true;
+// TEMP_SWITCH_NC (a program elején) true: normálisan ZÁRT (TOMIC AM03-80: 80 °C-on nyit, 65 °C-on zár), a két borda
+// kapcsolója SORBA: hidegen LOW, melegen (vagy szakadt vezetéknél) HIGH = túlmelegedés; false: normálisan NYITOTT, PÁRHUZAMOSAN
 const bool          TEMP_MONITOR     = AMP_PROTECTION;
 const unsigned long TEMP_FILTER_MS   = 1000;     // ennyi ideig tartó állapot számít (pergés, zaj ellen)
 const unsigned long TEMP_COOL_MS     = 600000UL; // a kapcsoló nyitása után ennyi ideig nincs automatikus (trigger) bekapcsolás

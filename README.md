@@ -9,13 +9,14 @@ Toroidtrafós erősítő be- és kikapcsolása gombbal vagy 12 V-os triggerrel, 
 
 A program a XIAO D-lábneveit használja, így a bekötés **mindkét lapon azonos**; a GPIO-számot a kiválasztott alaplap határozza meg.
 
-A program elején négy kapcsoló van:
+A program elején öt kapcsoló van:
 
 ```cpp
 #define HOME_ASSISTANT true   // WiFi, weboldal, MQTT
 #define AMP_PROTECTION true   // hangszóróvédő, erősítő-tápfigyelés, hűtőborda-hőkapcsoló, új lábkiosztás
 #define WIFI_OTA       true   // WiFi-s frissítés: HOME_ASSISTANT mellett a weboldalról, nélküle a szerviz-AP-n
 #define EVENT_LOG      true   // eseménynapló a szerviz-AP-n (csak HOME_ASSISTANT false mellett)
+#define TEMP_SWITCH_NC true   // hűtőborda-hőkapcsoló: true = normálisan zárt (AM03-80, sorban), false = normálisan nyitott
 ```
 
 | Láb | C3 GPIO | S3 GPIO | `AMP_PROTECTION true` | `AMP_PROTECTION false` (régi kiosztás) |
@@ -125,7 +126,7 @@ Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik 
 ```
 
 - **TOMIC AM03-80** (hestore: prod_10032241): normálisan zárt bimetál hőkapcsoló, 80 °C-on nyit, 65 °C-on zár vissza (±5 °C), csatornánként egy a hűtőbordán, a kettő sorba kötve. Hidegen a D8 LOW; ha bármelyik borda túlmelegszik, **vagy elszakad a vezeték / lejön a csatlakozó**, HIGH = túlmelegedés (biztonságos irány: bekötetlen kapcsolóval sem kapcsol be).
-- A programban: `TEMP_SWITCH_NC = true` (alapérték). Normálisan nyitott (NO, pl. KSD301 NO) kapcsolóhoz `false`, akkor a kapcsolók párhuzamosan, és melegen LOW a túlmelegedés.
+- A program elején: `#define TEMP_SWITCH_NC true` (alapérték). Normálisan nyitott (NO, pl. KSD301 NO) kapcsolóhoz `false`, akkor a kapcsolók párhuzamosan, és melegen LOW a túlmelegedés.
 - **Túlmelegedés** (1 s-nál tovább fennáll): a hangszórók és a relék azonnal KI, hibajelzés (LED, napló, weboldal, app, Home Assistant „Hűtőborda” érzékelő). Nem súlyos hiba: nem mentődik, a trigger figyelés marad, a hibasorozatba nem számít.
 - Amíg fennáll, **semmi** nem kapcsolhat be (gomb, trigger, app – HTTP 409 + üzenet).
 - A lehűlés (a kapcsoló visszazárása) után **10 perc hűlési idő** (`TEMP_COOL_MS`): ezalatt csak kézzel (gomb, app, weboldal) kapcsolható be; utána, ha a túlmelegedés kapcsolta ki és a trigger aktív, magától visszakapcsol.

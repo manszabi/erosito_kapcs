@@ -60,7 +60,7 @@ for c in "true false" "false true"; do   # szerviz-AP csak frissítéssel / csak
   r=$(./sim_svc 72 2>&1 | tail -1); case "$r" in *RENDBEN*) ok "szerviz-AP WIFI_OTA=$1 EVENT_LOG=$2";; *) bad "szerviz-AP WIFI_OTA=$1 EVENT_LOG=$2: $r";; esac
 done
 for ha in true false; do   # normálisan nyitott (NO) hőkapcsolóval is
-  mkino $ha true && sed -i "s/const bool          TEMP_SWITCH_NC   = true;/const bool          TEMP_SWITCH_NC   = false;/" cur.ino && ./mk32.sh cur.ino && $CXX -O2 -w -I"$T/stub_mdns" -I"$T/stub" -I. sim.cpp -o sim_no 2> build_err.txt || { bad "sim TEMP_SWITCH_NC=false"; continue; }
+  mkino $ha true && sed -i "s/#define TEMP_SWITCH_NC true/#define TEMP_SWITCH_NC false/" cur.ino && ./mk32.sh cur.ino && $CXX -O2 -w -I"$T/stub_mdns" -I"$T/stub" -I. sim.cpp -o sim_no 2> build_err.txt || { bad "sim TEMP_SWITCH_NC=false"; continue; }
   for t in 73 "73 B" 70; do r=$(./sim_no $t 2>&1 | tail -1); case "$r" in *RENDBEN*) ;; *) bad "NO hőkapcsoló HA=$ha $t: $r";; esac; done; ok "NO hőkapcsolóval (TEMP_SWITCH_NC false) HA=$ha"
 done
 mkino false true false false && ./mk32.sh cur.ino && $CXX -O2 -w -I"$T/stub_mdns" -I"$T/stub" -I. sim.cpp -o sim_svc 2> build_err.txt && r=$(./sim_svc 72 2>&1 | tail -1) && case "$r" in *RENDBEN*) ok "WIFI_OTA=false EVENT_LOG=false: nincs szerviz-AP";; *) bad "nincs szerviz-AP: $r";; esac
