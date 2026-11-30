@@ -324,6 +324,7 @@ A program hónapokig, évekig megszakítás nélkül futhat:
 
 - **Indítás:** gomb 5–8 s nyomás, majd elengedés (a LED 5 s-nál gyorsan villog). A relék állapota nem változik.
 - **Csatlakozás:** WiFi `Erosito-XXXX`, jelszó: `AP_PASS` (`secrets.h`, alapból `erosito123`); a telefon magától megnyitja az oldalt (vagy: http://192.168.4.1), felhasználó `admin`, jelszó ugyanaz.
+- **iPhone, frissítéshez:** a magától felugró bejelentkező ablakban a fájlválasztás nem mindig működik. Ilyenkor: Mégse → **Használat internet nélkül**, majd Safariban http://192.168.4.1. A napló a felugró ablakban is olvasható.
 - **Oldal:** állapot, hiba, hűtőborda, firmware-verzió, indulások száma, **eseménynapló** (`EVENT_LOG`), **frissítés** (`WIFI_OTA`).
 - **Leállás:** 15 perc után, vagy ha 5 percig nincs csatlakozott kliens (frissítés közben nem áll le). Utána a WiFi KI.
 - **Eseménynapló:** az utolsó 24 esemény (be / ki és oka, hibák, hálózatkiesés, figyelmeztetések, indulás és oka, frissítés), legújabb elöl, „indulás sorszáma · idő az indulástól” formában (órája nincs). NVS-ben tárolódik: hibánál / kiesésnél azonnal, egyébként félóránként és újraindítás előtt menti, így áramszünet után is megvan. Az ismétlődő azonos eseményt (pl. beragadt gomb) egy sorba vonja össze (×N), hogy ne koptassa a flash-t.

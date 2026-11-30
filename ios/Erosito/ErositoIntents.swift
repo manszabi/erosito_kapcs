@@ -6,11 +6,14 @@ import Foundation
 
 /// Az app beállításai (cím: UserDefaults, jelszó: Kulcskarika) alapján hívja az ESP-t
 enum IntentRunner {
-    static func call(_ path: String, body: String?) async throws -> Data {
+    private static let session: URLSession = {   // egy közös munkamenet (hívásonként új URLSession nem szabadulna fel)
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 5
         config.waitsForConnectivity = false
-        let session = URLSession(configuration: config)
+        return URLSession(configuration: config)
+    }()
+
+    static func call(_ path: String, body: String?) async throws -> Data {
         let host = UserDefaults.standard.string(forKey: "host") ?? ""
         let password = Keychain.load(account: "web") ?? ""
         return try await ErositoAPI.request(host: host, password: password, path: path, body: body, session: session)

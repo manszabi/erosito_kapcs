@@ -751,7 +751,10 @@ void tempUpdate() {   // TEMP_FILTER_MS szűrés mindkét irányban
     tempHot = raw;
     netStateDirty = true;
     if (!tempHot) { tempCooling = true; tempCoolT = now; slog("Hutoborda: lehult, hules meg %lu s\n", TEMP_COOL_MS / 1000); }
-    else slog("Hutoborda: TULMELEGEDES (vagy %s)\n", TEMP_SWITCH_NC ? "szakadt a hokapcsolo vezeteke" : "zarlatos a hokapcsolo vezeteke");
+    else {
+      tempCooling = false;   // újra meleg: a korábbi hűlési idő érvénytelen (nyitáskor újraindul)
+      slog("Hutoborda: TULMELEGEDES (vagy %s)\n", TEMP_SWITCH_NC ? "szakadt a hokapcsolo vezeteke" : "zarlatos a hokapcsolo vezeteke");
+    }
   }
   if (tempCooling && !tempHot && now - tempCoolT >= TEMP_COOL_MS) tempCooling = false;   // rögzítve: túlcsordulás-biztos
 }
@@ -1301,6 +1304,7 @@ void otaUploadChunk(WebServer &w, bool authorized) {   // a feltöltés darabjai
     otaMsg[0] = 0;
     if (!authorized) { strlcpy(otaMsg, "bejelentkezés szükséges", sizeof otaMsg); return; }
     if (!otaPossible()) { strlcpy(otaMsg, "nincs OTA programterület (partíciós tábla: partitions.csv)", sizeof otaMsg); return; }
+    otaLastChunk = millis();   // előbb az idő: a vezérlés elakadás-figyelése ne oldja fel azonnal a tiltást
     otaBusy = true;   // előbb a tiltás, utána az ellenőrzés: közben sem kapcsolhat be
     if (on) { otaBusy = false; strlcpy(otaMsg, "az erősítő be van kapcsolva: előbb kapcsold ki", sizeof otaMsg); return; }
     if (Update.isRunning()) Update.abort();   // egy korábbi, elakadt feltöltés maradéka
@@ -1313,7 +1317,12 @@ void otaUploadChunk(WebServer &w, bool authorized) {   // a feltöltés darabjai
     otaLastChunk = millis();
     slogc("OTA: feltoltes indul (%s)\n", up.filename.c_str());
   } else if (up.status == UPLOAD_FILE_WRITE && otaAccepted) {
-    if (Update.write(up.buf, up.currentSize) != up.currentSize) {
+    if (on || !otaBusy) {   // S3: a vezérlés épp a tiltás előtt kapcsolt be, vagy az elakadás-figyelés feloldotta a tiltást
+      Update.abort();
+      otaAccepted = false;
+      otaBusy = false;
+      strlcpy(otaMsg, on ? "az erősítő bekapcsolt: a frissítés megszakítva" : "a feltöltés elakadt (2 perc): megszakítva", sizeof otaMsg);
+    } else if (Update.write(up.buf, up.currentSize) != up.currentSize) {
       snprintf(otaMsg, sizeof otaMsg, "írási hiba: %s", Update.errorString());
       Update.abort();
       otaAccepted = false;
@@ -1323,7 +1332,12 @@ void otaUploadChunk(WebServer &w, bool authorized) {   // a feltöltés darabjai
       otaLastChunk = millis();
     }
   } else if (up.status == UPLOAD_FILE_END && otaAccepted) {
-    if (Update.end(true)) {   // az ESP-IDF ellenőrzi a képfájlt (más lapra fordított programot is elutasít)
+    if (on || !otaBusy) {
+      Update.abort();
+      otaAccepted = false;
+      otaBusy = false;
+      strlcpy(otaMsg, "az erősítő bekapcsolt / a feltöltés elakadt: megszakítva", sizeof otaMsg);
+    } else if (Update.end(true)) {   // az ESP-IDF ellenőrzi a képfájlt (más lapra fordított programot is elutasít)
       slogc("OTA: sikeres (%lu bajt), ujraindulas\n", (unsigned long)otaLen);
     } else {
       snprintf(otaMsg, sizeof otaMsg, "hibás fájl: %s", Update.errorString());
@@ -2517,11 +2531,10 @@ void svcRoot() {
     strlcat(html, line, HTML_LEN);
   }
   snprintf(line, sizeof line, "<tr><td>Firmware</td><td>" FW_VERSION "</td></tr><tr><td>Alaplap</td><td>" BOARD_NAME "</td></tr>"
-           "<tr><td>Indulás / futásidő</td><td>%lu. / %lu perc</td></tr></table></section>",
 #if LOG_ENABLED
-           (unsigned long)bootNo,
+           "<tr><td>Indulás / futásidő</td><td>%lu. / %lu perc</td></tr></table></section>", (unsigned long)bootNo,
 #else
-           0UL,
+           "<tr><td>Futásidő</td><td>%lu perc</td></tr></table></section>",
 #endif
            (unsigned long)(esp_timer_get_time() / 60000000LL));
   strlcat(html, line, HTML_LEN);
@@ -2770,6 +2783,7 @@ void initInputs() {
   if (TEMP_MONITOR) {
     pinMode(PIN_TEMP, INPUT_PULLUP);   // NC: bekötés nélkül (nyitott láb) = túlmelegedés, nem kapcsol be
     tempRaw = tempHot = tempPinHot();   // induláskor szűrés nélkül: meleg hűtőbordán ne kapcsoljon be
+    tempAutoOn = tempHot;               // lehűlés után aktív triggerre bekapcsolhat (mint túlmelegedés után)
     tempRawT = millis();
   }   // a külső 47k mellett: bekötés nélkül sincs hamis DC
   if (MAINS_CHECK) {
