@@ -55,9 +55,14 @@ automation:
           agent_id: conversation.claude
           text: >-
             Egy toroidtrafós erősítő ESP32-es bekapcsolójának heti összefoglalóját kérem, magyarul, legfeljebb 8 mondatban.
-            Működés: RL1 a hálózatot egy 30 ohmos NTC-n át kapcsolja (lágyindítás), RL2 1 s múlva áthidalja az NTC-t.
+            Működés: RL1 a hálózatot egy 30 ohmos NTC-n át kapcsolja (lágyindítás), RL2 1 s múlva áthidalja az NTC-t,
+            újabb 1 s múlva a hangszórórelék kapcsolnak (ha a firmware-ben a hangszóróvédő be van kapcsolva).
             Az optó a hálózatot figyeli az RL1 után: bekapcsolva a LOW mintaszám normálisan 28–37, hibahatár 8,
             figyelmeztetés 15 alatt vagy ha az átlag 25%-kal az alapérték alá esik. A relé élettartama kb. 100 000 kapcsolás.
+            Védelmek: DC a hangszórókimeneten és az erősítők (bal / jobb) tápfeszültségének hiánya esetén a hangszórók
+            és a relék azonnal lekapcsolnak, a hiba mentődik ("latched" mező), a trigger figyelés kikapcsol, és csak az
+            erősítő fizikai gombja kapcsolhat be újra – ez végfok- vagy táphibára utal, szakember nézze meg.
+            Ismétlődő hiba vagy 3 hálózatkiesés 10 percen belül: az automatikus visszakapcsolás szünetel.
             Jelenlegi állapot (JSON): {{ most | to_json }}.
             Egy héttel ezelőtti számlálók (JSON, lehet üres az első héten): {{ alap }}.
             Az elmúlt 7 nap eseményei: {{ esemenyek | to_json }}.
@@ -101,8 +106,12 @@ automation:
           text: >-
             Egy toroidtrafós erősítő ESP32-es bekapcsolója ezt jelezte: {{ trigger.payload_json.text }}.
             Működés: RL1 a hálózatot egy 30 ohmos NTC-n át kapcsolja (lágyindítás), RL2 1 s múlva áthidalja az NTC-t;
-            hálózatkiesésnél a relék azonnal elengednek, 5 s múlva aktív triggerre újra bekapcsol.
-            Az optó LOW mintaszáma normálisan 28–37, hibahatár 8. A relé élettartama kb. 100 000 kapcsolás.
+            hálózatkiesésnél a relék azonnal elengednek, 5 s múlva aktív triggerre újra bekapcsol (3 kiesés 10 percen
+            belül: nem kapcsol vissza magától). Az optó LOW mintaszáma normálisan 28–37, hibahatár 8.
+            A relé élettartama kb. 100 000 kapcsolás.
+            DC a hangszórókimeneten vagy hiányzó erősítő-tápfeszültség: a hangszórók és a relék azonnal lekapcsoltak,
+            a hiba mentve, a trigger figyelés kikapcsolt, újra csak az erősítő fizikai gombjával kapcsolható be;
+            ez valószínűleg végfok- vagy táphiba (pl. kiolvadt biztosíték, szakadt vezeték, hibás egyenirányító).
             Jelenlegi állapot (JSON): {{ most | to_json }}. Utolsó események: {{ esemenyek | to_json }}.
             Magyarul, legfeljebb 5 mondatban: mi történt, mi lehet az oka, kell-e tenni valamit. Csak az adatokból következtess.
         response_variable: valasz
