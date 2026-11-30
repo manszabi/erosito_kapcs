@@ -161,6 +161,7 @@ Felügyelet nélkül sem kapcsolhat vissza az erősítő:
   - 3 s-onként egy felvillanás = áramszünet utáni várakozás;
   - 3 s-onként két felvillanás = ismétlődő hiba / sorozatos hálózatkiesés: az automatika szünetel;
   - 3 s-onként három felvillanás = **mentett DC / tápfeszültség-hiba**: csak a gomb kapcsolhat be;
+  - 3 s-onként egy hosszú (1 s-os) villanás = **túlmelegedett hűtőborda** (vagy szakadt hőkapcsoló-vezeték): lehűlésig semmi nem kapcsolhat be;
   - 2 villanás = a trigger tiltva (kézi bekapcsoláskor és tiltáskor);
   - 4 villanás = a trigger engedélyezve.
 

@@ -280,7 +280,7 @@ Rail rails[2] = { { (uint8_t)PIN_RAIL_L, false, false, 0 }, { (uint8_t)PIN_RAIL_
 bool railSeenOk = false, railWait = false;   // ebben a bekapcsolásban már rendben volt; csatlakozáskor vár
 unsigned long railWaitT = 0;
 uint8_t railFaultMask = 0;                   // hibánál: 1 = bal, 2 = jobb
-bool tempHot = false, tempRaw = false;       // szűrt / nyers hőkapcsoló-állapot (true = zárt = meleg)
+bool tempHot = false, tempRaw = false;       // szűrt / nyers hőkapcsoló-állapot (true = túlmelegedés)
 bool tempCooling = false, tempAutoOn = false; // nyitás után hűlési idő fut; utána aktív triggerre bekapcsolhat
 unsigned long tempRawT = 0, tempCoolT = 0;
 bool powerHold = false;         // áramszünet utáni várakozás
@@ -528,6 +528,8 @@ void ledUpdate() {
   } else if (!on && sevFault != F_NONE) {   // mentett DC / táp hiba (az áramszünet utáni várakozásnál is fontosabb): tripla felvillanás
     unsigned long ph = now % HOLD_FLASH_PERIOD_MS;
     level = ph < HOLD_FLASH_MS || (ph >= 4 * HOLD_FLASH_MS && ph < 5 * HOLD_FLASH_MS) || (ph >= 8 * HOLD_FLASH_MS && ph < 9 * HOLD_FLASH_MS);
+  } else if (!on && TEMP_MONITOR && tempHot) {   // túlmelegedett hűtőborda (vagy szakadt NC vezeték): 3 s-onként 1 s-os hosszú villanás
+    level = (now % HOLD_FLASH_PERIOD_MS) < 1000;
   } else if (powerHold && !on) {
     level = (now % HOLD_FLASH_PERIOD_MS) < HOLD_FLASH_MS;
   } else if (!on && autoPaused()) {   // ismétlődő hiba / sorozatos kiesés: dupla felvillanás 3 s-onként
