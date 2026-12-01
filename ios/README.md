@@ -64,6 +64,7 @@ Ha a nyers `Info.plist`-et szerkeszted, ugyanez XML-ben:
 - **Állapot sorai:** trigger, mentett súlyos hiba, NTC áthidalás, hangszórók (csatlakoztatva / leválasztva), DC a kimeneten, erősítő táp (bal / jobb), áramszünet utáni várakozás, hiba, figyelmeztetés, statisztika, WiFi, IP. A hangszóró- és tápsorok csak hangszóróvédős firmware-nél (`AMP_PROTECTION true`) látszanak.
 - **Hűtőborda** (hőkapcsolós firmware-rel): „rendben”, „hűl (még N perc)” vagy piros „TÚLMELEGEDETT”; túlmelegedéskor a „Be” gomb letiltva.
 - **Firmware:** az ESP firmware-verziója az állapot alján.
+- **Firmware frissítése** (Home Assistantos firmware, `WIFI_OTA true`): „Fájl kiválasztása (.bin)” a Fájlok appból (pl. iCloud Drive-ra másolva), majd „Feltöltés és újraindítás”; állapotsáv mutatja a feltöltést. Az app ellenőrzi, hogy ESP32-programkép-e, és hogy a lapnak (C3 / S3) megfelelő-e. Csak kikapcsolt erősítőnél; utána az ESP újraindul, a relék kikapcsolva maradnak. A .bin: Arduino IDE → Vázlat → Lefordított bináris exportálása (`erosito_bekapcs_trigg.ino.bin`, nem a `merged` / `bootloader` / `partitions` fájl).
 - **Trigger figyelés:** be- és kikapcsolás, az ESP elmenti.
 - **Az erősítő IP-címe** (fogaskerék → „Az erősítő IP-címe”): fix IP vagy üresen DHCP; hibás beállításnál az ESP DHCP-t használ. Fix IP mentése után az app az új címre vált.
 - **Állapot:** 2 s-onként frissül, amíg az app előtérben van; lehúzással azonnal frissíthető.
