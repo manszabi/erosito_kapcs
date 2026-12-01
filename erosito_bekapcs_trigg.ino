@@ -12,6 +12,7 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+struct NetCfg;   // előre: az Arduino IDE a függvény-prototípusokat a fájl elejére teszi (ipCfgDiffers, ipFromArgs)
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -1870,7 +1871,7 @@ label{display:block;margin-top:8px;font-size:.9em}input{width:100%;padding:7px;b
 <label>Átjáró (router címe)<input name="gw" id="gw" maxlength="15" inputmode="decimal" placeholder="pl. 192.168.1.1"></label>
 <label>Maszk (üresen: 255.255.255.0)<input name="mask" id="mask" maxlength="15" inputmode="decimal"></label>
 <label>DNS (üresen: az átjáró)<input name="dns" id="dns" maxlength="15" inputmode="decimal"></label>
-<button type="submit">Mentés</button></form></details></section>)HTML" OTA_FORM R"HTML(<p><a href="/logout">Kijelentkezés</a></p>
+<button type="submit">Mentés</button></form></details></section>
 <script>
 let tr=false,cf=false;const $=i=>document.getElementById(i);
 const L={rl2:'NTC áthidalva (RL2)',latched:'Mentett súlyos hiba',temp:'Hűtőborda',spk:'Hangszórók',dc:'DC a kimeneten',rail_l:'Bal erősítő táp',rail_r:'Jobb erősítő táp',trigger:'Trigger jel',trig_enabled:'Trigger figyelés',hold:'Áramszünet utáni várakozás',
@@ -1887,7 +1888,8 @@ $('t').innerHTML=h;const st=$('st');st.textContent=s.power=='ON'?'Bekapcsolva':'
 if(!cf&&'cfg_ssid' in s){cf=true;$('ssid').value=s.cfg_ssid;$('mu').value=s.cfg_mqtt_uri;$('mus').value=s.cfg_mqtt_user;$('ip').value=s.cfg_ip;$('gw').value=s.cfg_gw;$('mask').value=s.cfg_mask;$('dns').value=s.cfg_dns;}}catch(e){off();}}
 async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});if(r.status==401){location='/login';return;}if(!r.ok){const m=document.getElementById('pm');m.textContent=await r.text();clearTimeout(m.t);m.t=setTimeout(()=>m.textContent='',8000);}}catch(e){off();}setTimeout(upd,300);}
 upd();setInterval(upd,2000);
-</script></body></html>)HTML";
+</script>)HTML"   // a raw string itt zárul: az Arduino IDE előfeldolgozója (ctags) nem bírja a raw stringek közé tett makrót
+  OTA_FORM "<p><a href=\"/logout\">Kijelentkezés</a></p></body></html>";
 
 const char LOGIN_PAGE[] = PAGE_HEAD R"HTML(section{background:#fff;border-radius:8px;padding:16px;margin:10px 0}
 input{width:100%;padding:12px;box-sizing:border-box;margin:8px 0;font-size:1.05em}
