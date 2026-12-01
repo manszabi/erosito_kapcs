@@ -1372,12 +1372,24 @@ void otaReply(WebServer &w, const char *back) {   // a feltöltés végén: vál
   if (ok) otaRestartReq = true;
 }
 
-// a frissítő űrlap (a weboldalakba ágyazva)
-#define OTA_FORM "<section><h2>Firmware frissítése</h2><p class=\"dim\">Jelenlegi: " FW_VERSION " (" BOARD_NAME "). " \
-  "A .bin fájl az Arduino IDE-ben: Vázlat → Lefordított bináris exportálása. Csak kikapcsolt erősítőnél.</p>" \
-  "<form method=\"post\" action=\"/update\" enctype=\"multipart/form-data\">" \
-  "<input type=\"file\" name=\"fw\" accept=\".bin,application/octet-stream\" required>" \
-  "<button type=\"submit\">Feltöltés és újraindítás</button></form></section>"
+// a frissítő űrlap (a weboldalakba ágyazva), állapotsávval: XHR-feltöltés, JavaScript nélkül sima űrlap
+#define OTA_FORM "<section><h2>Firmware frissítése</h2><p class=\"dim\">Jelenlegi: " FW_VERSION " (" BOARD_NAME "). A .bin fájl az Arduino IDE-ben: Vázlat → Lefordított bináris exportálása. Csak kikapcsolt erősítőnél.</p>\n" \
+  "<form id=\"of\" method=\"post\" action=\"/update\" enctype=\"multipart/form-data\">\n" \
+  "<input type=\"file\" id=\"ofi\" name=\"fw\" accept=\".bin,application/octet-stream\" required>\n" \
+  "<div style=\"height:12px;background:rgba(128,128,128,.25);border-radius:6px;overflow:hidden;margin:6px 0 4px\"><div id=\"opb\" style=\"height:100%;width:0;background:#2e7d32;transition:width .2s\"></div></div>\n" \
+  "<div id=\"opt\" class=\"dim\" style=\"min-height:1.3em;margin-bottom:6px\">Válaszd ki a .bin fájlt.</div>\n" \
+  "<button type=\"submit\" id=\"obt\">Feltöltés és újraindítás</button></form>\n" \
+  "<script>(()=>{const g=i=>document.getElementById(i),f=g('of'),b=g('opb'),t=g('opt'),k=g('obt'),i=g('ofi');\n" \
+  "const mb=n=>(n/1048576).toFixed(2)+' MB',msg=(c,x)=>{t.textContent=x;t.style.color=c;},busy=v=>{k.disabled=v;i.disabled=v;k.style.opacity=v?.5:'';};\n" \
+  "i.onchange=()=>{b.style.width='0';b.style.background='#2e7d32';msg('',i.files.length?i.files[0].name+' ('+mb(i.files[0].size)+')':'Válaszd ki a .bin fájlt.');};\n" \
+  "f.onsubmit=e=>{if(!i.files.length||!window.FormData)return;e.preventDefault();const d=new FormData(f);busy(true);b.style.background='#2e7d32';\n" \
+  "const x=new XMLHttpRequest();x.open('POST','/update');\n" \
+  "x.upload.onprogress=v=>{if(!v.lengthComputable)return;const p=Math.floor(v.loaded*100/v.total);b.style.width=p+'%';msg('',p<100?'Feltöltés: '+p+'% ('+mb(v.loaded)+' / '+mb(v.total)+')':'Ellenőrzés és mentés…');};\n" \
+  "x.onload=()=>{let m='';try{const q=new DOMParser().parseFromString(x.responseText,'text/html').querySelector('section p');m=q?q.textContent:'';}catch(_){}\n" \
+  "if(x.status==200){b.style.width='100%';const ap=location.hostname=='192.168.4.1';msg('#2e7d32',(m||'Sikeres frissítés.')+(ap?' A szerviz-AP leáll; újra a gombbal (5–8 s) indítható.':''));if(!ap)setTimeout(()=>location.reload(),20000);}\n" \
+  "else{b.style.background='#c62828';msg('#c62828',x.status==401?'Bejelentkezés szükséges: töltsd újra az oldalt.':(m||'Sikertelen (HTTP '+x.status+').'));busy(false);}};\n" \
+  "x.onerror=()=>{b.style.background='#c62828';msg('#c62828','A kapcsolat megszakadt: a régi program fut tovább. Próbáld újra.');busy(false);};\n" \
+  "x.send(d);};})();</script></section>"
 #else
 #define OTA_FORM ""
 #endif
@@ -2517,7 +2529,7 @@ bool svcAuth() {   // WPA2 (AP_PASS) + admin / AP_PASS
 
 void svcRoot() {
   if (!svcAuth()) return;
-  const size_t HTML_LEN = 12000;   // csak a kérés idejére (24 bejegyzés, ékezetekkel és escape-pel is elfér)
+  const size_t HTML_LEN = 14000;   // csak a kérés idejére (24 bejegyzés, ékezetekkel és escape-pel is elfér)
   char *html = (char *)malloc(HTML_LEN);
   if (!html) { web.send(503, "text/plain", "kevés memória"); return; }
   char line[200];
