@@ -1272,17 +1272,16 @@ void holdButton(unsigned long now, bool changed) {   // áramszünet utáni vár
 
 #if WEB_ENABLED
 // ======================================================================= Weboldal-közös: fejléc (iPhone: teljes szélesség, biztonsági sávok, sötét mód)
-#define PAGE_HEAD R"HTML(<!DOCTYPE html><html lang="hu"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Erősítő"><meta name="theme-color" content="#263238">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.json">
-<title>Erősítő</title><style>
-body{font-family:-apple-system,system-ui,sans-serif;max-width:560px;margin:auto;background:#f2f2f2;color:#222;
-padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
-button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-@media (prefers-color-scheme:dark){body{background:#000;color:#eee}section{background:#1c1c1e!important}td{border-color:#333!important}input{background:#2c2c2e;color:#eee;border:1px solid #444}}
-)HTML"
+#define PAGE_HEAD "<!DOCTYPE html><html lang=\"hu\"><head><meta charset=\"utf-8\">\n" \
+  "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n" \
+  "<meta name=\"apple-mobile-web-app-capable\" content=\"yes\"><meta name=\"mobile-web-app-capable\" content=\"yes\">\n" \
+  "<meta name=\"apple-mobile-web-app-title\" content=\"Erősítő\"><meta name=\"theme-color\" content=\"#263238\">\n" \
+  "<link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\"><link rel=\"icon\" href=\"/apple-touch-icon.png\"><link rel=\"manifest\" href=\"/manifest.json\">\n" \
+  "<title>Erősítő</title><style>\n" \
+  "body{font-family:-apple-system,system-ui,sans-serif;max-width:560px;margin:auto;background:#f2f2f2;color:#222;\n" \
+  "padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}\n" \
+  "button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}\n" \
+  "@media (prefers-color-scheme:dark){body{background:#000;color:#eee}section{background:#1c1c1e!important}td{border-color:#333!important}input{background:#2c2c2e;color:#eee;border:1px solid #444}}\n"
 #define PAGE_CSS "section{background:#fff;border-radius:8px;padding:12px;margin:10px 0}h1{font-size:1.3em}h2{font-size:1.05em;margin:0 0 8px}" \
   "table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid #eee;vertical-align:top}td+td{text-align:right}" \
   "button,.btn{padding:14px 16px;border:0;border-radius:10px;font-size:1.05em;color:#fff;background:#455a64;width:100%}" \
@@ -1846,57 +1845,57 @@ void wifiService() {
 
 // ---- Weboldal (jelszóval: admin / webPass) ----
 
-const char PAGE[] = PAGE_HEAD R"HTML(
-section{background:#fff;border-radius:8px;padding:12px;margin:10px 0}h1{font-size:1.3em}h2{font-size:1.05em;margin:0 0 8px}
-table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid #eee}td+td{text-align:right;font-weight:bold}
-button{padding:14px 16px;margin:4px 4px 4px 0;border:0;border-radius:10px;font-size:1.05em;color:#fff;background:#455a64}
-.big{width:calc(50% - 2px)}.big+.big{margin-right:0}.wide{width:100%;margin-right:0}#pm:empty{display:none}a{color:#888;font-size:.85em}
-.on{background:#2e7d32}.off{background:#c62828}.warn{color:#c62828}
-label{display:block;margin-top:8px;font-size:.9em}input{width:100%;padding:7px;box-sizing:border-box;margin-top:2px}
-.dim{color:#888;font-size:.85em}input[type=file]{padding:7px 0}form button[type=submit]{width:100%}
-.st{font-size:1.6em;font-weight:bold;margin:4px 0 10px}.st.on1{color:#2e7d32}summary{font-weight:bold;cursor:pointer}
-</style></head><body><h1>Erősítő bekapcsoló</h1>
-<section><div id="st" class="st">Betöltés…</div>
-<button class="on big" onclick="post('/api/power','state=on')">Bekapcsolás</button><button class="off big" onclick="post('/api/power','state=off')">Kikapcsolás</button>
-<button id="tb" class="wide" disabled onclick="post('/api/trigger','enabled='+(tr?0:1))">Trigger figyelés</button><p id="pm" class="warn"></p></section>
-<section><h2>Állapot</h2><table id="t"></table></section>
-<section><details><summary>Beállítások</summary><form method="post" action="/api/config">
-<label>WiFi hálózat neve<input name="ssid" id="ssid" maxlength="32"></label>
-<label>WiFi jelszó (üresen hagyva nem változik)<input name="pass" type="password" maxlength="64"></label>
-<label>MQTT cím (pl. mqtt://192.168.1.10:1883; üresen: nincs MQTT)<input name="mqtt_uri" id="mu" maxlength="95"></label>
-<label>MQTT felhasználó<input name="mqtt_user" id="mus" maxlength="32"></label>
-<label>MQTT jelszó (üresen hagyva nem változik)<input name="mqtt_pass" type="password" maxlength="64"></label>
-<label>Weboldal jelszó (legalább 8 karakter; üresen hagyva nem változik)<input name="web_pass" type="password" maxlength="32"></label>
-<label>Fix IP-cím (üresen: DHCP, a router adja)<input name="ip" id="ip" maxlength="15" inputmode="decimal" placeholder="pl. 192.168.1.50"></label>
-<label>Átjáró (router címe)<input name="gw" id="gw" maxlength="15" inputmode="decimal" placeholder="pl. 192.168.1.1"></label>
-<label>Maszk (üresen: 255.255.255.0)<input name="mask" id="mask" maxlength="15" inputmode="decimal"></label>
-<label>DNS (üresen: az átjáró)<input name="dns" id="dns" maxlength="15" inputmode="decimal"></label>
-<button type="submit">Mentés</button></form></details></section>
-<script>
-let tr=false,cf=false;const $=i=>document.getElementById(i);
-const L={rl2:'NTC áthidalva (RL2)',latched:'Mentett súlyos hiba',temp:'Hűtőborda',spk:'Hangszórók',dc:'DC a kimeneten',rail_l:'Bal erősítő táp',rail_r:'Jobb erősítő táp',trigger:'Trigger jel',trig_enabled:'Trigger figyelés',hold:'Áramszünet utáni várakozás',
-fault:'Hiba',warning:'Figyelmeztetés',on_hours:'Üzemidő (óra)',on_count:'Bekapcsolások',relay_count:'Relé kapcsolások',
-mains_loss:'Hálózatkiesések',faults:'Hibák',opto_now:'Optó minta',opto_avg:'Optó átlag',wifi:'WiFi',ip:'IP-cím',ip_mode:'IP mód',ip_error:'IP-hiba',
-rssi:'WiFi jel (dBm)',mdns:'mDNS',mqtt:'MQTT',uptime_h:'Futásidő (óra)',heap_free:'Szabad memória (B)',heap_min:'Legkisebb szabad memória (B)',heap_block:'Legnagyobb szabad blokk (B)',board:'Alaplap',fw:'Firmware'};
-const E=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const V=(x,k)=>k=='temp'?(x=='ON'?'TÚLMELEGEDETT':'rendben'):x===true?'igen':x===false?'nem':x==='ON'?'BE':x==='OFF'?'KI':E(x);let fails=0;
-function off(){if(++fails<3)return;const st=$('st');st.textContent='Nincs kapcsolat';st.className='st';$('t').innerHTML='';$('tb').disabled=true;}
-async function upd(){try{const r=await fetch('/api/status',{cache:'no-store'});if(r.status==401){location='/login';return;}const s=await r.json();
-if(!('power' in s)){off();return;}fails=0;tr=s.trig_enabled;$('tb').disabled=false;let h='';
-for(const k in L)if(k in s&&s[k]!=='')h+='<tr><td>'+L[k]+'</td><td'+(((k=='fault'||k=='warning'||k=='latched')&&s[k]!='nincs')||(k=='temp'&&s[k]=='ON')?' class="warn"':'')+'>'+V(s[k],k)+(k=='temp'&&s.temp_cool_s>0?' (hűl: '+Math.ceil(s.temp_cool_s/60)+' perc)':'')+'</td></tr>';
-$('t').innerHTML=h;const st=$('st');st.textContent=s.power=='ON'?'Bekapcsolva':'Kikapcsolva';st.className='st'+(s.power=='ON'?' on1':'');$('tb').textContent='Trigger figyelés: '+(tr?'BE – kikapcsolás':'KI – bekapcsolás');
-if(!cf&&'cfg_ssid' in s){cf=true;$('ssid').value=s.cfg_ssid;$('mu').value=s.cfg_mqtt_uri;$('mus').value=s.cfg_mqtt_user;$('ip').value=s.cfg_ip;$('gw').value=s.cfg_gw;$('mask').value=s.cfg_mask;$('dns').value=s.cfg_dns;}}catch(e){off();}}
-async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});if(r.status==401){location='/login';return;}if(!r.ok){const m=document.getElementById('pm');m.textContent=await r.text();clearTimeout(m.t);m.t=setTimeout(()=>m.textContent='',8000);}}catch(e){off();}setTimeout(upd,300);}
-upd();setInterval(upd,2000);
-</script>)HTML"   // a raw string itt zárul: az Arduino IDE előfeldolgozója (ctags) nem bírja a raw stringek közé tett makrót
+const char PAGE[] = PAGE_HEAD "\n"
+  "section{background:#fff;border-radius:8px;padding:12px;margin:10px 0}h1{font-size:1.3em}h2{font-size:1.05em;margin:0 0 8px}\n"
+  "table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid #eee}td+td{text-align:right;font-weight:bold}\n"
+  "button{padding:14px 16px;margin:4px 4px 4px 0;border:0;border-radius:10px;font-size:1.05em;color:#fff;background:#455a64}\n"
+  ".big{width:calc(50% - 2px)}.big+.big{margin-right:0}.wide{width:100%;margin-right:0}#pm:empty{display:none}a{color:#888;font-size:.85em}\n"
+  ".on{background:#2e7d32}.off{background:#c62828}.warn{color:#c62828}\n"
+  "label{display:block;margin-top:8px;font-size:.9em}input{width:100%;padding:7px;box-sizing:border-box;margin-top:2px}\n"
+  ".dim{color:#888;font-size:.85em}input[type=file]{padding:7px 0}form button[type=submit]{width:100%}\n"
+  ".st{font-size:1.6em;font-weight:bold;margin:4px 0 10px}.st.on1{color:#2e7d32}summary{font-weight:bold;cursor:pointer}\n"
+  "</style></head><body><h1>Erősítő bekapcsoló</h1>\n"
+  "<section><div id=\"st\" class=\"st\">Betöltés…</div>\n"
+  "<button class=\"on big\" onclick=\"post('/api/power','state=on')\">Bekapcsolás</button><button class=\"off big\" onclick=\"post('/api/power','state=off')\">Kikapcsolás</button>\n"
+  "<button id=\"tb\" class=\"wide\" disabled onclick=\"post('/api/trigger','enabled='+(tr?0:1))\">Trigger figyelés</button><p id=\"pm\" class=\"warn\"></p></section>\n"
+  "<section><h2>Állapot</h2><table id=\"t\"></table></section>\n"
+  "<section><details><summary>Beállítások</summary><form method=\"post\" action=\"/api/config\">\n"
+  "<label>WiFi hálózat neve<input name=\"ssid\" id=\"ssid\" maxlength=\"32\"></label>\n"
+  "<label>WiFi jelszó (üresen hagyva nem változik)<input name=\"pass\" type=\"password\" maxlength=\"64\"></label>\n"
+  "<label>MQTT cím (pl. mqtt://192.168.1.10:1883; üresen: nincs MQTT)<input name=\"mqtt_uri\" id=\"mu\" maxlength=\"95\"></label>\n"
+  "<label>MQTT felhasználó<input name=\"mqtt_user\" id=\"mus\" maxlength=\"32\"></label>\n"
+  "<label>MQTT jelszó (üresen hagyva nem változik)<input name=\"mqtt_pass\" type=\"password\" maxlength=\"64\"></label>\n"
+  "<label>Weboldal jelszó (legalább 8 karakter; üresen hagyva nem változik)<input name=\"web_pass\" type=\"password\" maxlength=\"32\"></label>\n"
+  "<label>Fix IP-cím (üresen: DHCP, a router adja)<input name=\"ip\" id=\"ip\" maxlength=\"15\" inputmode=\"decimal\" placeholder=\"pl. 192.168.1.50\"></label>\n"
+  "<label>Átjáró (router címe)<input name=\"gw\" id=\"gw\" maxlength=\"15\" inputmode=\"decimal\" placeholder=\"pl. 192.168.1.1\"></label>\n"
+  "<label>Maszk (üresen: 255.255.255.0)<input name=\"mask\" id=\"mask\" maxlength=\"15\" inputmode=\"decimal\"></label>\n"
+  "<label>DNS (üresen: az átjáró)<input name=\"dns\" id=\"dns\" maxlength=\"15\" inputmode=\"decimal\"></label>\n"
+  "<button type=\"submit\">Mentés</button></form></details></section>\n"
+  "<script>\n"
+  "let tr=false,cf=false;const $=i=>document.getElementById(i);\n"
+  "const L={rl2:'NTC áthidalva (RL2)',latched:'Mentett súlyos hiba',temp:'Hűtőborda',spk:'Hangszórók',dc:'DC a kimeneten',rail_l:'Bal erősítő táp',rail_r:'Jobb erősítő táp',trigger:'Trigger jel',trig_enabled:'Trigger figyelés',hold:'Áramszünet utáni várakozás',\n"
+  "fault:'Hiba',warning:'Figyelmeztetés',on_hours:'Üzemidő (óra)',on_count:'Bekapcsolások',relay_count:'Relé kapcsolások',\n"
+  "mains_loss:'Hálózatkiesések',faults:'Hibák',opto_now:'Optó minta',opto_avg:'Optó átlag',wifi:'WiFi',ip:'IP-cím',ip_mode:'IP mód',ip_error:'IP-hiba',\n"
+  "rssi:'WiFi jel (dBm)',mdns:'mDNS',mqtt:'MQTT',uptime_h:'Futásidő (óra)',heap_free:'Szabad memória (B)',heap_min:'Legkisebb szabad memória (B)',heap_block:'Legnagyobb szabad blokk (B)',board:'Alaplap',fw:'Firmware'};\n"
+  "const E=x=>String(x).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\n"
+  "const V=(x,k)=>k=='temp'?(x=='ON'?'TÚLMELEGEDETT':'rendben'):x===true?'igen':x===false?'nem':x==='ON'?'BE':x==='OFF'?'KI':E(x);let fails=0;\n"
+  "const off=()=>{if(++fails<3)return;const st=$('st');st.textContent='Nincs kapcsolat';st.className='st';$('t').innerHTML='';$('tb').disabled=true;}\n"
+  "const upd=async()=>{try{const r=await fetch('/api/status',{cache:'no-store'});if(r.status==401){location='/login';return;}const s=await r.json();\n"
+  "if(!('power' in s)){off();return;}fails=0;tr=s.trig_enabled;$('tb').disabled=false;let h='';\n"
+  "for(const k in L)if(k in s&&s[k]!=='')h+='<tr><td>'+L[k]+'</td><td'+(((k=='fault'||k=='warning'||k=='latched')&&s[k]!='nincs')||(k=='temp'&&s[k]=='ON')?' class=\"warn\"':'')+'>'+V(s[k],k)+(k=='temp'&&s.temp_cool_s>0?' (hűl: '+Math.ceil(s.temp_cool_s/60)+' perc)':'')+'</td></tr>';\n"
+  "$('t').innerHTML=h;const st=$('st');st.textContent=s.power=='ON'?'Bekapcsolva':'Kikapcsolva';st.className='st'+(s.power=='ON'?' on1':'');$('tb').textContent='Trigger figyelés: '+(tr?'BE – kikapcsolás':'KI – bekapcsolás');\n"
+  "if(!cf&&'cfg_ssid' in s){cf=true;$('ssid').value=s.cfg_ssid;$('mu').value=s.cfg_mqtt_uri;$('mus').value=s.cfg_mqtt_user;$('ip').value=s.cfg_ip;$('gw').value=s.cfg_gw;$('mask').value=s.cfg_mask;$('dns').value=s.cfg_dns;}}catch(e){off();}}\n"
+  "const post=async(u,b)=>{try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});if(r.status==401){location='/login';return;}if(!r.ok){const m=document.getElementById('pm');m.textContent=await r.text();clearTimeout(m.t);m.t=setTimeout(()=>m.textContent='',8000);}}catch(e){off();}setTimeout(upd,300);}\n"
+  "upd();setInterval(upd,2000);\n"
+  "</script>"   // a JavaScriptben nincs "function név(){" alak: az Arduino IDE előfeldolgozója (ctags) C++-függvénynek nézné
   OTA_FORM "<p><a href=\"/logout\">Kijelentkezés</a></p></body></html>";
 
-const char LOGIN_PAGE[] = PAGE_HEAD R"HTML(section{background:#fff;border-radius:8px;padding:16px;margin:10px 0}
-input{width:100%;padding:12px;box-sizing:border-box;margin:8px 0;font-size:1.05em}
-button{width:100%;padding:14px;border:0;border-radius:10px;font-size:1.05em;color:#fff;background:#455a64}.err{color:#c62828}
-</style></head><body><h1>Erősítő bekapcsoló</h1><section><form method="post" action="/login">
-<p class="err">%ERR%</p><label>Jelszó<input name="pw" type="password" autocomplete="current-password" autofocus></label>
-<button type="submit">Belépés</button></form></section></body></html>)HTML";
+const char LOGIN_PAGE[] = PAGE_HEAD "section{background:#fff;border-radius:8px;padding:16px;margin:10px 0}\n"
+  "input{width:100%;padding:12px;box-sizing:border-box;margin:8px 0;font-size:1.05em}\n"
+  "button{width:100%;padding:14px;border:0;border-radius:10px;font-size:1.05em;color:#fff;background:#455a64}.err{color:#c62828}\n"
+  "</style></head><body><h1>Erősítő bekapcsoló</h1><section><form method=\"post\" action=\"/login\">\n"
+  "<p class=\"err\">%ERR%</p><label>Jelszó<input name=\"pw\" type=\"password\" autocomplete=\"current-password\" autofocus></label>\n"
+  "<button type=\"submit\">Belépés</button></form></section></body></html>";
 
 const char MANIFEST[] = R"JSON({"name":"Erősítő","short_name":"Erősítő","start_url":"/","display":"standalone",
 "background_color":"#f2f2f2","theme_color":"#263238","icons":[{"src":"/apple-touch-icon.png","sizes":"180x180","type":"image/png"}]})JSON";
