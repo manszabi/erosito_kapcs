@@ -20,10 +20,10 @@ Kell hozzá: `g++` (C++17), `sed`, `md5sum`. A kimenetek a `tests/build/` mappá
 
 ## Mit ellenőriz
 
-1. **Fordítás** mind a 8 változatban (C3 / S3 × Home Assistant be / ki × ESPmDNS van / nincs), `-Wall -Wextra`, figyelmeztetés nélkül.
+1. **Fordítás** minden változatban (C3 / S3 × Home Assistant × AMP_PROTECTION × ESPmDNS, valamint WIFI_OTA × EVENT_LOG), `-Wall -Wextra`, figyelmeztetés nélkül.
 2. **Alap-forgatókönyvek (19 db):** bekapcsolás, RL2 késleltetés, minimális kikapcsolt idő, hálózatkiesés, áramszünet utáni várakozás, hibák; a relék időzítése egyezik a várttal (`sim/expected_baseline.txt`).
 3. **Hálózat (20–28):** WiFi / AP mód, weboldal, bejelentkezés, MQTT, fix IP.
-4. **Célzott tesztek:** sorozatos hálózatkiesés, memória-őr (6 eset), hangszóróvédő, erősítő-tápfigyelés, mentett DC / táp hiba (újraindulás után és az áramszünet utáni várakozás alatt is), fix IP ellenőrzés (21 eset).
+4. **Célzott tesztek:** sorozatos hálózatkiesés, memória-őr (6 eset), hangszóróvédő, erősítő-tápfigyelés, mentett DC / táp hiba (újraindulás után és az áramszünet utáni várakozás alatt is), gomb, lábkiosztás, hűtőborda-hőkapcsoló (73: szűrés, lekapcsolás, hűlési idő, meleg indulás), WiFi-s frissítés (71: bekapcsolt erősítő, jelszó, OTA-terület, hibás / megszakadt / elakadt feltöltés, szabályos újraindulás, utána KI marad), szerviz-AP és eseménynapló (72: 5–8 s gomb, jelszó, captive portal, napló sorrendje / escape / összevonás / mentés újraindulás előtt, időkorlátok), fix IP ellenőrzés (21 eset).
 5. **Tartós hiba 24 óráig:** beragadt gomb, zajos trigger, 10 s-onkénti hálózatkiesés: NVS-írások és relékapcsolások száma.
 6. **Terheléses teszt:** véletlen gombnyomások (pergéssel, beragadással), trigger (zajjal), hálózati zavarok, DC- és táptüskék, távoli parancsok.
 7. **Memória:** napi heap-mérés app-lekérdezéssel (2 s-onként), weboldallal, mentésekkel, WiFi- és MQTT-kiesésekkel.
@@ -43,10 +43,11 @@ A 6. és 8. pontban ezredmásodpercenként ellenőrzött szabályok (bármelyik 
 
 ```bash
 cd tests/build
-./sim_C3_true 67           # mentett DC / táp hiba (célzott)
-./sim_S3_false 60 11 24 1   # terhelés: seed 11, 24 óra, áramszünet utáni indulás
-./runweek.sh ./sim_C3_false 101 28 het.st   # 4 hét; a teljes napló: het.st.all
-LOUD=1 ./sim_C3_true 65     # a firmware soros naplójával együtt
+./sim_C3_true_true 67           # mentett DC / táp hiba (célzott)
+./sim_C3_false_true 72     # szerviz-AP + eseménynapló (DUMP=1: a weboldalak page_*.html fájlba)
+./sim_S3_false_true 60 11 24 1   # terhelés: seed 11, 24 óra, áramszünet utáni indulás
+./runweek.sh ./sim_C3_false_true 101 28 het.st   # 4 hét; a teljes napló: het.st.all
+LOUD=1 ./sim_C3_true_true 65     # a firmware soros naplójával együtt
 ```
 
 A szimulátor a valódi hardvert nem helyettesíti: az opto jelalakját, a relék pergését, a zavarokat és a valódi WiFi-könyvtár memóriahasználatát csak az ESP-n lehet ellenőrizni.

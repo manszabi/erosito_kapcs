@@ -26,7 +26,7 @@ Ingyenes Apple ID-vel a telepítés 7 napig érvényes (és egyszerre legfeljebb
 
 1. **Új projekt:** Xcode → File → New → Project → iOS → **App**.
    - Product Name: `Erosito`, Interface: **SwiftUI**, Language: **Swift**, Storage: None.
-2. **Fájlok:** töröld a generált `ContentView.swift`-et, `ErositoApp.swift`-et és `Assets.xcassets`-et, majd húzd be az `Erosito/` mappa öt `.swift` fájlját és az `Assets.xcassets` mappát (ikon), „Copy items if needed” bejelölve.
+2. **Fájlok:** töröld a generált `ContentView.swift`-et, `ErositoApp.swift`-et és `Assets.xcassets`-et, majd húzd be az `Erosito/` mappa hat `.swift` fájlját és az `Assets.xcassets` mappát (ikon), „Copy items if needed” bejelölve.
    - Vagy egyszerűbben: `brew install xcodegen`, majd az `ios/` mappában `xcodegen generate`, és nyisd meg az `Erosito.xcodeproj`-ot (a 3–4. lépés ekkor kimarad).
 3. **Minimum verzió:** a target → General → Minimum Deployments: **iOS 17.0**.
 4. **Engedélyek** (target → Info → Custom iOS Target Properties, `+`):
@@ -62,6 +62,8 @@ Ha a nyers `Info.plist`-et szerkeszted, ugyanez XML-ben:
 - **Be / Ki:** ugyanazok a szabályok, mint a gombnál: 5 s minimális kikapcsolt idő, az RL2 2 s-os minimuma, hiba utáni tiltás; az áramszünet utáni 2 perces várakozás alatt egyszer kapcsolható be.
 - **Mentett DC / tápfeszültség-hiba** (hangszóróvédős firmware-rel): a „Be” gomb letiltva, piros figyelmeztetés jelzi, hogy bekapcsolni csak az erősítő fizikai gombjával lehet (ha mégis érkezne parancs, az erősítő elutasítja, és az app 8 s-ig kiírja az okát). A „Ki” és a trigger figyelés kapcsolója működik.
 - **Állapot sorai:** trigger, mentett súlyos hiba, NTC áthidalás, hangszórók (csatlakoztatva / leválasztva), DC a kimeneten, erősítő táp (bal / jobb), áramszünet utáni várakozás, hiba, figyelmeztetés, statisztika, WiFi, IP. A hangszóró- és tápsorok csak hangszóróvédős firmware-nél (`AMP_PROTECTION true`) látszanak.
+- **Hűtőborda** (hőkapcsolós firmware-rel): „rendben”, „hűl (még N perc)” vagy piros „TÚLMELEGEDETT”; túlmelegedéskor a „Be” gomb letiltva.
+- **Firmware:** az ESP firmware-verziója az állapot alján.
 - **Trigger figyelés:** be- és kikapcsolás, az ESP elmenti.
 - **Az erősítő IP-címe** (fogaskerék → „Az erősítő IP-címe”): fix IP vagy üresen DHCP; hibás beállításnál az ESP DHCP-t használ. Fix IP mentése után az app az új címre vált.
 - **Állapot:** 2 s-onként frissül, amíg az app előtérben van; lehúzással azonnal frissíthető.
@@ -69,3 +71,14 @@ Ha a nyers `Info.plist`-et szerkeszted, ugyanez XML-ben:
 - **Nem találja?** A telefon és az erősítő ugyanazon a WiFi-hálózaton legyen (vendéghálózat vagy kliens-elszigetelés esetén nem működik). Kézzel megadható az IP-cím (a soros `s` parancs kiírja) vagy az `erosito.local` név (ez csak működő mDNS-sel).
 - **„Hibás jelszó” a hálózati beállítások törlése után:** a gombos (5–8 s) vagy a soros `W` törlés a weboldal jelszavát is visszaállítja az alapértékre (`AP_PASS`, alapból `erosito123`); a fogaskeréknél add meg újra.
 - A kapcsolat sima HTTP, Basic jelszóval: csak a helyi hálózaton használd.
+
+## Siri, Parancsok, Műveletgomb
+
+Az app három parancsot ad a rendszernek (App Intents), külön beállítás nélkül:
+
+- **Erősítő bekapcsolása**, **Erősítő kikapcsolása**, **Erősítő állapota** (az állapot kimondja / kiírja: be vagy ki, hiba, hűtőborda).
+- **Parancsok app:** az „Erősítő” app parancsai között megjelennek; automatizálásba is tehetők (pl. „ha hazaérek…”, „22 órakor…”).
+- **Siri:** a Siri magyarul nem beszél, ezért angol kifejezések is vannak: „Turn on Erősítő”, „Turn off Erősítő”, „Erősítő status”. Saját kifejezés: a Parancsok appban a parancs átnevezésével (a parancs neve a Siri-kifejezés).
+- **Műveletgomb** (iPhone 15 Pro / 16 / 17): Beállítások → Műveletgomb → Parancs → Erősítő bekapcsolása.
+- **Widget / Főképernyő:** a Parancsok app widgetjébe vagy a Főképernyőre tett parancs egy érintéssel fut. Saját widget-bővítmény nincs: ingyenes Apple ID-s (Sideloadly) telepítésnél a bővítmények aláírása nem megbízható.
+- A parancsok az app beállításait használják (cím, Kulcskarikában tárolt jelszó); a szabályok ugyanazok, mint a gombnál (mentett DC / táp hibánál és túlmelegedéskor a bekapcsolást az ESP elutasítja, a parancs kiírja az okát). Csak a helyi WiFi-hálózaton működnek.

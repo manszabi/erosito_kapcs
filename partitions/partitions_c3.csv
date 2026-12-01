@@ -1,0 +1,11 @@
+# XIAO ESP32-C3 (4 MB flash): két 1,875 MB-os programterület a WiFi-s frissítéshez (OTA).
+# Megegyezik az Arduino "Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)" sémájával - az IDE-ben elég azt választani.
+# Ha mégis ezt a fájlt használod: másold "partitions.csv" néven az .ino mellé, ÉS a Partition Scheme legyen
+# "Minimal SPIFFS" (különben az IDE 1,25 MB-os méretkorláttal ellenőriz). Az NVS a régi helyén marad: a beállítások megmaradnak.
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     0x9000,  0x5000,
+otadata,  data, ota,     0xe000,  0x2000,
+app0,     app,  ota_0,   0x10000, 0x1E0000,
+app1,     app,  ota_1,   0x1F0000,0x1E0000,
+spiffs,   data, spiffs,  0x3D0000,0x20000,
+coredump, data, coredump,0x3F0000,0x10000,
