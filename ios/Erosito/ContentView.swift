@@ -1,5 +1,6 @@
-// Felület: be / ki, trigger figyelés, állapot; beállítások (keresés, kézi cím, jelszó)
+// Felület: be / ki, trigger figyelés, állapot, firmware-frissítés; beállítások (keresés, kézi cím, jelszó)
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(ErositoClient.self) private var client
@@ -76,6 +77,7 @@ struct ContentView: View {
                         row("Alaplap", s.board ?? "-")
                         row("Firmware", s.fw ?? "-")
                     }
+                    FirmwareSection()
                 }
             }
             .navigationTitle("Erősítő")
@@ -213,5 +215,85 @@ struct SettingsView: View {
             }
             .onDisappear { discovery.stop() }
         }
+    }
+}
+
+/// Firmware-frissítés WiFi-n: .bin a Fájlok appból, feltöltés állapotsávval (mint az ESP weboldalán)
+struct FirmwareSection: View {
+    @Environment(ErositoClient.self) private var client
+    @State private var importing = false
+    @State private var file: (name: String, data: Data)?
+    @State private var result: (ok: Bool, text: String)?
+
+    private var uploading: Bool { client.uploadProgress != nil }
+
+    var body: some View {
+        Section {
+            Button { importing = true } label: {
+                Label(file == nil ? "Fájl kiválasztása (.bin)" : "Másik fájl…", systemImage: "doc.badge.arrow.up")
+            }
+            .disabled(uploading)
+            if let file {
+                LabeledContent(file.name) {
+                    Text(ByteCountFormatter.string(fromByteCount: Int64(file.data.count), countStyle: .file)).foregroundStyle(.secondary)
+                }
+            }
+            if let p = client.uploadProgress {
+                ProgressView(value: min(p, 1)) {
+                    Text(p < 1 ? "Feltöltés: \(Int(p * 100))%" : "Ellenőrzés és mentés…").font(.callout)
+                }
+                .tint(.green)
+            }
+            if let result {
+                Label(result.text, systemImage: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(result.ok ? .green : .red)
+            }
+            Button { Task { await upload() } } label: {
+                Label("Feltöltés és újraindítás", systemImage: "arrow.up.circle.fill").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(file == nil || uploading || client.status?.isOn == true)
+            if client.status?.isOn == true, file != nil {
+                Text("Előbb kapcsold ki az erősítőt.").font(.callout).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Firmware frissítése")
+        } footer: {
+            Text("Jelenlegi: \(client.status?.fw ?? "-"). A .bin fájl az Arduino IDE-ben: Vázlat → Lefordított bináris exportálása; az iPhone-on a Fájlok appból (pl. iCloud Drive) választható. Csak kikapcsolt erősítőnél; utána az erősítő újraindul, a relék kikapcsolva maradnak.")
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { picked in
+            guard case .success(let url) = picked else { return }
+            load(url)
+        }
+    }
+
+    private func load(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else {
+            file = nil; result = (false, "A fájl nem olvasható."); return
+        }
+        // ESP32 programkép: 0xE9 kezdőbájt, a 12. bájton a chip azonosítója (C3 = 5, S3 = 9)
+        guard url.pathExtension.lowercased() == "bin", data.count > 64 * 1024, data.count < 3_400_000, data.first == 0xE9 else {
+            file = nil; result = (false, "Ez nem ESP32 firmware (.bin): válaszd a lefordított bináris fájlt (nem a bootloader / partitions / merged fájlt)."); return
+        }
+        let chip = Int(data[data.startIndex + 12]) | Int(data[data.startIndex + 13]) << 8
+        let board = client.status?.board ?? ""
+        let want = board.contains("C3") ? 5 : board.contains("S3") ? 9 : -1
+        if want >= 0, chip != want {
+            file = nil
+            result = (false, "Ez a fájl \(chip == 5 ? "ESP32-C3" : chip == 9 ? "ESP32-S3" : "más chip")-ra készült, az erősítőben \(board) van.")
+            return
+        }
+        file = (url.lastPathComponent, data)
+        result = nil
+    }
+
+    private func upload() async {
+        guard let file else { return }
+        result = nil
+        let r = await client.uploadFirmware(file.data, filename: file.name)
+        result = (r.ok, r.message)
+        if r.ok { self.file = nil }
     }
 }

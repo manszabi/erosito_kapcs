@@ -66,6 +66,7 @@ final class ErositoClient {
     private(set) var status: AmpStatus?
     private(set) var lastError: String?
     private(set) var busy = false
+    private(set) var uploadProgress: Double?    // firmware-feltöltés 0...1 (nil: nem fut)
     private var pollTask: Task<Void, Never>?
     private var failures = 0                    // egymás utáni sikertelen lekérdezések
     private var quietUntil = Date.distantPast   // IP-váltás után az ESP pár másodpercig nem érhető el: ezt nem jelezzük hibaként
@@ -79,7 +80,7 @@ final class ErositoClient {
     }()
 
     init() {
-        host = UserDefaults.standard.string(forKey: "host") ?? ""
+        host = Self.normalize(UserDefaults.standard.string(forKey: "host") ?? "")   // régi, "%en0" zónás mentett cím javítása
         password = Keychain.load(account: "web") ?? ""
     }
 
@@ -96,10 +97,11 @@ final class ErositoClient {
     }
 
     /// "http://192.168.1.50/" -> "192.168.1.50": séma, útvonal és szóközök nélkül
-    static func normalize(_ raw: String) -> String {
+    nonisolated static func normalize(_ raw: String) -> String {
         var h = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         for scheme in ["http://", "https://"] where h.lowercased().hasPrefix(scheme) { h = String(h.dropFirst(scheme.count)) }
         if let slash = h.firstIndex(of: "/") { h = String(h[..<slash]) }
+        h = h.replacingOccurrences(of: "%[^:]*", with: "", options: .regularExpression)   // IPv4 zóna (pl. "%en0") nélkül
         return h
     }
 
@@ -120,6 +122,7 @@ final class ErositoClient {
     }
 
     func refresh() async {
+        if uploadProgress != nil { return }   // feltöltés közben az ESP elfoglalt: nincs lekérdezés (ne tűnjön el az állapot)
         do {
             let data = try await request("/api/status", body: nil)
             let decoder = JSONDecoder()
@@ -140,6 +143,54 @@ final class ErositoClient {
     /// Be / ki: ugyanazok a szabályok, mint a gombnál (minimális kikapcsolt idő, RL2 minimum, hibák)
     func setPower(_ on: Bool) async {
         await send("/api/power", body: on ? "state=on" : "state=off")
+    }
+
+    /// Firmware-frissítés WiFi-n: a .bin feltöltése az ESP /update címére (mint a weboldalon), állapotsávval.
+    /// Az ESP csak kikapcsolt erősítőnél fogadja el; siker után újraindul, a relék KI maradnak.
+    func uploadFirmware(_ data: Data, filename: String) async -> (ok: Bool, message: String) {
+        guard !host.isEmpty, let url = URL(string: "http://\(host)/update") else { return (false, ClientError.noHost.errorDescription ?? "") }
+        let boundary = "erosito-\(UUID().uuidString)"
+        var body = Data()
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"fw\"; filename=\"\(filename.replacingOccurrences(of: "\"", with: ""))\"\r\n".utf8))
+        body.append(Data("Content-Type: application/octet-stream\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        req.setValue("Basic \(Data("admin:\(password)".utf8).base64EncodedString())", forHTTPHeaderField: "Authorization")
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 60   // a feltöltés végén az ESP ellenőrzi és menti a programot
+        let uploadSession = URLSession(configuration: config)
+        defer { uploadSession.finishTasksAndInvalidate() }
+        let delegate = UploadProgressDelegate { p in Task { @MainActor [weak self] in if self?.uploadProgress != nil { self?.uploadProgress = p } } }
+        uploadProgress = 0
+        busy = true
+        defer { busy = false; uploadProgress = nil }
+        do {
+            let (reply, response) = try await uploadSession.upload(for: req, from: body, delegate: delegate)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let text = Self.pageText(String(decoding: reply, as: UTF8.self))
+            switch code {
+            case 200:
+                quietUntil = Date().addingTimeInterval(30)   // újraindulás: pár másodpercig nem érhető el
+                let size = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+                return (true, "Sikeres feltöltés (\(size)): az erősítő újraindul, a relék kikapcsolva maradnak; pár másodperc múlva újra elérhető.")
+            case 401: return (false, ClientError.unauthorized.errorDescription ?? "")
+            case 404: return (false, "Ebben a firmware-ben nincs WiFi-s frissítés (WIFI_OTA).")
+            default: return (false, text.isEmpty ? "Sikertelen (HTTP \(code))." : text)
+            }
+        } catch {
+            return (false, "A kapcsolat megszakadt: a régi program fut tovább. Próbáld újra.")
+        }
+    }
+
+    /// Az ESP válaszoldalának szövege (az első bekezdés, HTML-jelölők nélkül)
+    static func pageText(_ html: String) -> String {
+        guard let a = html.range(of: "<p>"), let b = html.range(of: "</p>", range: a.upperBound..<html.endIndex) else { return "" }
+        return String(html[a.upperBound..<b.lowerBound])
+            .replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Trigger figyelés be / ki (az ESP elmenti)
@@ -213,5 +264,16 @@ enum ErositoAPI {
         if http.statusCode == 409 { throw ClientError.rejected(String(decoding: data, as: UTF8.self)) }   // pl. mentett DC / táp hiba: csak gombbal
         guard http.statusCode == 200 else { throw ClientError.badResponse(http.statusCode) }
         return data
+    }
+}
+
+/// A feltöltés haladása (URLSession hívja a saját szálán)
+final class UploadProgressDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let onProgress: @Sendable (Double) -> Void
+    init(_ onProgress: @escaping @Sendable (Double) -> Void) { self.onProgress = onProgress }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        guard totalBytesExpectedToSend > 0 else { return }
+        onProgress(Double(totalBytesSent) / Double(totalBytesExpectedToSend))
     }
 }

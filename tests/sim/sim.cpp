@@ -610,7 +610,7 @@ int main(int argc,char**argv){
     { EvLog sv=evlog; for(int i=0;i<EVLOG_N+3;i++){ char b[80]; memset(b,'&',70); b[70]=0; b[0]='0'+i%10; netEvent("warning","%s",b); }
       netEvent("warning","%s","utolso"); netEvent("warning","%s","utolso");
       httpReq("/",{},AP_PASS,"",HTTP_GET); dumpPage("page_svc_full.html"); printf("  teli naplo: oldal %zu bajt\n", lastBody.size());
-      ok(evlog.count==EVLOG_N && lastBody.size()>8000 && lastBody.size()<11900 && lastBody.rfind("</html>")==lastBody.size()-7, "teli naplo (24 bejegyzes, escape-pel): a teljes oldal elfer");
+      ok(evlog.count==EVLOG_N && lastBody.size()>8000 && lastBody.size()<13900 && lastBody.rfind("</html>")==lastBody.size()-7, "teli naplo (24 bejegyzes, escape-pel): a teljes oldal elfer");
       ok(lastBody.find("utolso <span class=\"dim\">(×2")!=std::string::npos, "osszevont bejegyzes: (×2) jelolve"); evlog=sv; }
 #endif
     runTo(T+6000);

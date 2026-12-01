@@ -373,7 +373,8 @@ A program hónapokig, évekig megszakítás nélkül futhat:
 
 *`WIFI_OTA true` mellett.* A `.bin` fájl: Arduino IDE → Vázlat → **Lefordított bináris exportálása** (a sketch mappájában, a `build/...` alatt: `erosito_bekapcs_trigg.ino.bin`).
 
-- **`HOME_ASSISTANT true`:** a normál weboldalon (IP-cím / `erosito.local`, bejelentkezve) a „Firmware frissítése” részben.
+- **`HOME_ASSISTANT true`:** a normál weboldalon (IP-cím / `erosito.local`, bejelentkezve) a „Firmware frissítése” részben, vagy az iOS-appban (Firmware frissítése: .bin a Fájlok appból).
+- A feltöltést állapotsáv mutatja (százalék, MB, majd „Ellenőrzés és mentés…” és az eredmény).
 - **`HOME_ASSISTANT false`:** csak a szerviz-AP-n (lásd lent).
 - Csak **kikapcsolt** erősítőnél; a feltöltés alatt és utána semmi nem kapcsolhat be. Sikeres feltöltés után az ESP újraindul, a relék **KI maradnak** (a trigger következő aktív éle vagy a gomb kapcsol be). Hibás / más lapra fordított fájlt az ESP elutasít, a régi program fut tovább. Megszakadt feltöltés után 2 perccel a tiltás feloldódik.
 - **Partíciós tábla:** két programterület kell (OTA). Az Arduino IDE-ben, Eszközök → Partition Scheme:
