@@ -80,7 +80,7 @@ final class ErositoClient {
     }()
 
     init() {
-        host = UserDefaults.standard.string(forKey: "host") ?? ""
+        host = Self.normalize(UserDefaults.standard.string(forKey: "host") ?? "")   // régi, "%en0" zónás mentett cím javítása
         password = Keychain.load(account: "web") ?? ""
     }
 
@@ -97,10 +97,11 @@ final class ErositoClient {
     }
 
     /// "http://192.168.1.50/" -> "192.168.1.50": séma, útvonal és szóközök nélkül
-    static func normalize(_ raw: String) -> String {
+    nonisolated static func normalize(_ raw: String) -> String {
         var h = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         for scheme in ["http://", "https://"] where h.lowercased().hasPrefix(scheme) { h = String(h.dropFirst(scheme.count)) }
         if let slash = h.firstIndex(of: "/") { h = String(h[..<slash]) }
+        h = h.replacingOccurrences(of: "%[^:]*", with: "", options: .regularExpression)   // IPv4 zóna (pl. "%en0") nélkül
         return h
     }
 
@@ -173,7 +174,8 @@ final class ErositoClient {
             switch code {
             case 200:
                 quietUntil = Date().addingTimeInterval(30)   // újraindulás: pár másodpercig nem érhető el
-                return (true, text.isEmpty ? "Sikeres feltöltés: az erősítő újraindul, a relék kikapcsolva maradnak." : text)
+                let size = ByteCountFormatter.string(fromByteCount: Int64(data.count), countStyle: .file)
+                return (true, "Sikeres feltöltés (\(size)): az erősítő újraindul, a relék kikapcsolva maradnak; pár másodperc múlva újra elérhető.")
             case 401: return (false, ClientError.unauthorized.errorDescription ?? "")
             case 404: return (false, "Ebben a firmware-ben nincs WiFi-s frissítés (WIFI_OTA).")
             default: return (false, text.isEmpty ? "Sikertelen (HTTP \(code))." : text)

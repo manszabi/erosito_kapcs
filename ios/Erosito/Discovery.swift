@@ -70,7 +70,7 @@ final class Discovery {
                     if case let .hostPort(host, port)? = connection.currentPath?.remoteEndpoint {
                         let address: String?
                         switch host {
-                        case .ipv4(let v4): address = "\(v4)"
+                        case .ipv4(let v4): address = v4.rawValue.map(String.init).joined(separator: ".")   // a leírás "%en0" zónát is tartalmazna
                         case .name(let name, _): address = name
                         default: address = nil
                         }

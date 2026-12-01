@@ -14,7 +14,7 @@ enum IntentRunner {
     }()
 
     static func call(_ path: String, body: String?) async throws -> Data {
-        let host = UserDefaults.standard.string(forKey: "host") ?? ""
+        let host = ErositoClient.normalize(UserDefaults.standard.string(forKey: "host") ?? "")
         let password = Keychain.load(account: "web") ?? ""
         return try await ErositoAPI.request(host: host, password: password, path: path, body: body, session: session)
     }

@@ -1380,7 +1380,7 @@ void otaReply(WebServer &w, const char *back) {   // a feltöltés végén: vál
   "<div id=\"opt\" class=\"dim\" style=\"min-height:1.3em;margin-bottom:6px\">Válaszd ki a .bin fájlt.</div>\n" \
   "<button type=\"submit\" id=\"obt\">Feltöltés és újraindítás</button></form>\n" \
   "<script>(()=>{const g=i=>document.getElementById(i),f=g('of'),b=g('opb'),t=g('opt'),k=g('obt'),i=g('ofi');\n" \
-  "const mb=n=>(n/1048576).toFixed(2)+' MB',msg=(c,x)=>{t.textContent=x;t.style.color=c;},busy=v=>{k.disabled=v;i.disabled=v;k.style.opacity=v?.5:'';};\n" \
+  "const mb=n=>(n/1048576).toFixed(2)+' MB',msg=(c,x)=>{t.textContent=x;t.style.color=c;},busy=v=>{k.disabled=v;i.disabled=v;k.style.opacity=v?.5:'';window.ob=v;};\n" \
   "i.onchange=()=>{b.style.width='0';b.style.background='#2e7d32';msg('',i.files.length?i.files[0].name+' ('+mb(i.files[0].size)+')':'Válaszd ki a .bin fájlt.');};\n" \
   "f.onsubmit=e=>{if(!i.files.length||!window.FormData)return;e.preventDefault();const d=new FormData(f);busy(true);b.style.background='#2e7d32';\n" \
   "const x=new XMLHttpRequest();x.open('POST','/update');\n" \
@@ -1892,7 +1892,7 @@ const char PAGE[] = PAGE_HEAD "\n"
   "const E=x=>String(x).replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]));\n"
   "const V=(x,k)=>k=='temp'?(x=='ON'?'TÚLMELEGEDETT':'rendben'):x===true?'igen':x===false?'nem':x==='ON'?'BE':x==='OFF'?'KI':E(x);let fails=0;\n"
   "const off=()=>{if(++fails<3)return;const st=$('st');st.textContent='Nincs kapcsolat';st.className='st';$('t').innerHTML='';$('tb').disabled=true;}\n"
-  "const upd=async()=>{try{const r=await fetch('/api/status',{cache:'no-store'});if(r.status==401){location='/login';return;}const s=await r.json();\n"
+  "const upd=async()=>{if(window.ob)return;try{const r=await fetch('/api/status',{cache:'no-store'});if(r.status==401){location='/login';return;}const s=await r.json();\n"
   "if(!('power' in s)){off();return;}fails=0;tr=s.trig_enabled;$('tb').disabled=false;let h='';\n"
   "for(const k in L)if(k in s&&s[k]!=='')h+='<tr><td>'+L[k]+'</td><td'+(((k=='fault'||k=='warning'||k=='latched')&&s[k]!='nincs')||(k=='temp'&&s[k]=='ON')?' class=\"warn\"':'')+'>'+V(s[k],k)+(k=='temp'&&s.temp_cool_s>0?' (hűl: '+Math.ceil(s.temp_cool_s/60)+' perc)':'')+'</td></tr>';\n"
   "$('t').innerHTML=h;const st=$('st');st.textContent=s.power=='ON'?'Bekapcsolva':'Kikapcsolva';st.className='st'+(s.power=='ON'?' on1':'');$('tb').textContent='Trigger figyelés: '+(tr?'BE – kikapcsolás':'KI – bekapcsolás');\n"
