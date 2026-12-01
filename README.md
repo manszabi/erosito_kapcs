@@ -19,19 +19,82 @@ A program elején öt kapcsoló van:
 #define TEMP_SWITCH_NC true   // hűtőborda-hőkapcsoló: true = normálisan zárt (AM03-80, sorban), false = normálisan nyitott
 ```
 
-| Láb | C3 GPIO | S3 GPIO | `AMP_PROTECTION true` | `AMP_PROTECTION false` (régi kiosztás) |
+### XIAO ESP32-C3 – védelemmel (`AMP_PROTECTION true`)
+
+| Láb | GPIO | Funkció | Bekötés | Megjegyzés |
 |---|---|---|---|---|
-| D0 | 2 | 1 | Hangszóróvédő: 2 optó (bal, jobb) közösítve, LOW = DC (47k felhúzó, 100 nF) | szabad |
-| D1 | 3 | 2 | LED (tranzisztorral, HIGH = világít) | ugyanaz |
-| D2 | 4 | 3 | Bal erősítő táp: 2 optó (+/− ág) sorban, LOW = rendben | **Gomb** a GND-re (belső felhúzó) |
-| D3 | 5 | 4 | Trigger optó, LOW = aktív (10k felhúzó) | ugyanaz |
-| D4 | 6 | 5 | Hálózatfigyelő optó, LOW = van hálózat (43k felhúzó) | ugyanaz |
-| D5 | 7 | 6 | RL2 tranzisztor | ugyanaz |
-| D6 | 21 | 43 | Jobb erősítő táp: ugyanígy, 1k soros ellenállással (TX láb) | szabad |
-| D7 | 20 | 44 | Hangszórórelék (bal + jobb) tranzisztora | szabad |
-| D8 | 8 | 7 | Hűtőborda-hőkapcsolók (2 db NC, sorban) a GND-re, 10k felhúzó, 100 nF; HIGH = túlmelegedés / szakadás | szabad |
-| D9 | 9 | 8 | **Gomb** a GND-re (felhúzó); C3-on a BOOT gombbal párhuzamos: induláskor nyomva letöltő mód | szabad |
-| D10 | 10 | 9 | RL1 tranzisztor | ugyanaz |
+| D0 | 2 | DC-érzékelő (hangszóróvédő) | 2 × LTV814 kimenete közösítve a GND-re, 47k felhúzó a 3V3-ra, 100 nF a GND-re | LOW = DC. Indítási láb, induláskor HIGH kell: a 47k felhúzó biztosítja |
+| D1 | 3 | LED | tranzisztorral | HIGH = világít |
+| D2 | 4 | Bal erősítő táp | 2 optó (+ és − ág) sorban a GND-re, 47k felhúzó, 100 nF | LOW = mindkét ág rendben |
+| D3 | 5 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
+| D4 | 6 | Hálózatfigyelés (RL1 után) | CNY17-3 + DB106 + 3 × 43k, 43k felhúzó | LOW = van hálózat |
+| D5 | 7 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
+| D6 | 21 | Jobb erősítő táp | mint a D2, de 1k soros ellenállással | UART TX láb (ezért az 1k) |
+| D7 | 20 | Hangszórórelék (bal + jobb) | BC337: 470 Ω a bázisra, 10k lehúzó | UART RX láb |
+| D8 | 8 | Hűtőborda-hőkapcsoló | 2 × AM03-80 (NC) sorban a GND-re, 10k felhúzó, 100 nF | HIGH = túlmelegedés / szakadás. Indítási láb, de normál indításnál közömbös |
+| D9 | 9 | **Gomb** | a GND-re (felhúzó) | A BOOT gombbal párhuzamos: induláskor ne legyen nyomva |
+| D10 | 10 | RL1 (hálózat a trafóra) | tranzisztor, bázison lehúzó | |
+| 5V / GND / 3V3 | – | Tápellátás | 5V a tápról, GND közös, 3V3 a felhúzókhoz | |
+
+### XIAO ESP32-C3 – régi, védelem nélkül (`AMP_PROTECTION false`)
+
+| Láb | GPIO | Funkció | Bekötés | Megjegyzés |
+|---|---|---|---|---|
+| D0 | 2 | szabad | – | Indítási láb: ne húzd LOW-ra |
+| D1 | 3 | LED | tranzisztorral | HIGH = világít |
+| D2 | 4 | **Gomb** | a GND-re (belső felhúzó) | |
+| D3 | 5 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
+| D4 | 6 | Hálózatfigyelés (RL1 után) | CNY17-3 + DB106 + 3 × 43k, 43k felhúzó | LOW = van hálózat |
+| D5 | 7 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
+| D6 | 21 | szabad | – | UART TX |
+| D7 | 20 | szabad | – | UART RX |
+| D8 | 8 | szabad | – | Indítási láb |
+| D9 | 9 | szabad | – | BOOT gomb |
+| D10 | 10 | RL1 (hálózat a trafóra) | tranzisztor, bázison lehúzó | |
+| 5V / GND / 3V3 | – | Tápellátás | 5V a tápról, GND közös, 3V3 a felhúzókhoz | |
+
+### XIAO ESP32-S3 – védelemmel (`AMP_PROTECTION true`)
+
+| Láb | GPIO | Funkció | Bekötés | Megjegyzés |
+|---|---|---|---|---|
+| D0 | 1 | DC-érzékelő (hangszóróvédő) | 2 × LTV814 kimenete közösítve a GND-re, 47k felhúzó, 100 nF | LOW = DC |
+| D1 | 2 | LED | tranzisztorral | HIGH = világít |
+| D2 | 3 | Bal erősítő táp | 2 optó (+ és − ág) sorban a GND-re, 47k felhúzó, 100 nF | LOW = mindkét ág rendben |
+| D3 | 4 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
+| D4 | 5 | Hálózatfigyelés (RL1 után) | CNY17-3 + DB106 + 3 × 43k, 43k felhúzó | LOW = van hálózat |
+| D5 | 6 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
+| D6 | 43 | Jobb erősítő táp | mint a D2, de 1k soros ellenállással | UART TX láb (ezért az 1k) |
+| D7 | 44 | Hangszórórelék (bal + jobb) | BC337: 470 Ω a bázisra, 10k lehúzó | UART RX láb |
+| D8 | 7 | Hűtőborda-hőkapcsoló | 2 × AM03-80 (NC) sorban a GND-re, 10k felhúzó, 100 nF | HIGH = túlmelegedés / szakadás |
+| D9 | 8 | **Gomb** | a GND-re (felhúzó) | |
+| D10 | 9 | RL1 (hálózat a trafóra) | tranzisztor, bázison lehúzó | |
+| 5V / GND / 3V3 | – | Tápellátás | 5V a tápról, GND közös, 3V3 a felhúzókhoz | |
+| Antenna | – | WiFi | a mellékelt külső antenna | Kötelező |
+
+### XIAO ESP32-S3 – régi, védelem nélkül (`AMP_PROTECTION false`)
+
+| Láb | GPIO | Funkció | Bekötés | Megjegyzés |
+|---|---|---|---|---|
+| D0 | 1 | szabad | – | |
+| D1 | 2 | LED | tranzisztorral | HIGH = világít |
+| D2 | 3 | **Gomb** | a GND-re (belső felhúzó) | |
+| D3 | 4 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
+| D4 | 5 | Hálózatfigyelés (RL1 után) | CNY17-3 + DB106 + 3 × 43k, 43k felhúzó | LOW = van hálózat |
+| D5 | 6 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
+| D6 | 43 | szabad | – | UART TX |
+| D7 | 44 | szabad | – | UART RX |
+| D8 | 7 | szabad | – | |
+| D9 | 8 | szabad | – | |
+| D10 | 9 | RL1 (hálózat a trafóra) | tranzisztor, bázison lehúzó | |
+| 5V / GND / 3V3 | – | Tápellátás | 5V a tápról, GND közös, 3V3 a felhúzókhoz | |
+| Antenna | – | WiFi | a mellékelt külső antenna | Kötelező |
+
+**A két kiosztás különbsége:**
+
+- **A gomb helye:** védelemmel a D9-en van, védelem nélkül a D2-n.
+- **Új lábak védelemmel:** D0 a DC-érzékelő, D2 és D6 a tápfigyelés, D7 a hangszórórelék, D8 a hőkapcsoló.
+- **Változatlan lábak:** D1 (LED), D3 (trigger), D4 (hálózatfigyelés), D5 (RL2), D10 (RL1).
+- **Védelemmel a fordításhoz:** Eszközök → USB CDC On Boot: **Enabled**, mert a D6 és a D7 a soros port lábai. Enélkül a program nem fordul le.
 
 `AMP_PROTECTION false` esetén a hangszóróvédő és a tápfigyelés programrészei nem működnek (a D0 és a D6–D9 lábakat a program nem használja, a hűtőborda-figyelés sincs), a webes / app / Home Assistant felület nem mutatja őket; minden más (relék, trigger, hálózatfigyelés, hibakezelés, hálózat) ugyanaz.
 
