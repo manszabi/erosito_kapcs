@@ -16,13 +16,13 @@ Rövidítések: „0,6 W” = 0207-es fémréteg ellenállás; „ker.” = ker�
           │          │
           ├── SS14 ──┼──────────┬────────── ESP-TÁP (külön puffer)
           │   (D1)   │          │
-          │       4700 µF     100 nF        TSR 1-2450:  Vin ── ESP-TÁP
+          │       2200 µF     100 nF        TSR 1-2450:  Vin ── ESP-TÁP
           │        / 25 V      ker.                      GND ── GND
           │          │          │                        Vout ─┬─ 10 µF ── GND
  W04M − ──┴──────────┴──────────┴── GND (ESP)                  └─ SS14 (D2) ─→ XIAO 5V láb
 ```
 
-**Külön puffer az ESP-nek:** a D1 dióda után saját 4700 µF-os kondenzátor táplálja a TSR-t. A relék be- és kikapcsolása (és a RELÉTÁP hullámossága) így nem húzza le az ESP tápját, mert a dióda nem engedi vissza az ESP pufferéből a relék felé az áramot. Hálózatkimaradáskor az ESP még kb. **110–260 ms**-ig fut ebből a pufferből (S3 WiFi-csúcsban ~0,19 A, C3-on ~0,08 A; 11 V-ról a TSR 6,5 V-os minimumáig): bőven elég, hogy a program a hálózatkiesést észlelje (≤ 25 ms), a reléket elengedje és a statisztikát / naplót elmentse. A ~0,1–0,2 s-nál rövidebb kimaradást az ESP újraindulás nélkül átvészeli (a program hálózatkiesésként kezeli: relék azonnal KI, aktív triggerre 5 s után vissza).
+**Külön puffer az ESP-nek:** a D1 dióda után saját 2200 µF-os kondenzátor táplálja a TSR-t. A relék be- és kikapcsolása (és a RELÉTÁP hullámossága) így nem húzza le az ESP tápját, mert a dióda nem engedi vissza az ESP pufferéből a relék felé az áramot. Hálózatkimaradáskor az ESP még kb. **40–90 ms**-ig fut ebből a pufferből (S3 WiFi-csúcsban ~0,19 A, C3-on kevesebb, 11 V-ról a TSR 6,5 V-os minimumáig): bőven elég, hogy a program a hálózatkiesést észlelje, a reléket elengedje és a statisztikát / naplót elmentse.
 
 | Db | Alkatrész | Érték / típus | Hol kapható | Megjegyzés |
 |---|---|---|---|---|
@@ -30,7 +30,7 @@ Rövidítések: „0,6 W” = 0207-es fémréteg ellenállás; „ker.” = ker�
 | 1 | Biztosíték + tartó (primer) | T 100 mA, 5×20 mm | | a 10 VA-es trafó névleges primer árama ~43 mA; lomha a bekapcsolási áramlökés miatt |
 | 1 | Hídegyenirányító | W04M (1,5 A / 400 V) | [hestore](https://www.hestore.hu/prod_10026527.html) | |
 | 1 | Pufferkondenzátor (relék) | 3300 µF / 25 V elkó (105 °C) | | a relék ~0,3 A-es terhelésénél ~1 V hullámosság; a 25 V a terheletlen trafó (~14 V) miatt kell |
-| 1 | Pufferkondenzátor (ESP, külön) | 4700 µF / 25 V elkó (105 °C, ~16 × 25–31 mm) | | a D1 után; hálózatkimaradáskor ~110–260 ms üzem; a bekapcsolási lökést az SS14 (30 A) és a W04M (50 A) bírja |
+| 1 | Pufferkondenzátor (ESP, külön) | 2200 µF / 25 V elkó (105 °C) | | a D1 után; hálózatkimaradáskor ~40–90 ms üzem |
 | 1 | Szűrőkondenzátor | 100 nF / 50 V ker. | | az ESP-puffer mellett |
 | 1 | Szűrőkondenzátor | 100 nF / 50 V ker. | | a W04M kimenetén |
 | 1 | 5 V-os kapcsolóüzemű stabilizátor | Traco TSR 1-2450 (5 V / 1 A, bemenet 6,5–36 V) | [hestore](https://www.hestore.hu/prod_10040721.html) | 7805-tel lábkompatibilis, nem melegszik (a 7805 S3 + WiFi mellett ~2 W-ot fűtene) |
@@ -154,7 +154,7 @@ H11AA4X ([hestore](https://www.hestore.hu/prod_10052412.html), DIP-6, CTR ≥ 10
 | 10 µF | 3 (TSR be / ki, XIAO) |
 | 47 µF bipoláris, ≥ 25 V | 2 |
 | 3300 µF / 25 V | 1 (relék) |
-| 4700 µF / 25 V | 1 (ESP, külön puffer) |
+| 2200 µF / 25 V | 1 (ESP, külön puffer) |
 
 ## Megjegyzések a NyÁK-hoz
 
