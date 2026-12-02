@@ -119,12 +119,6 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var host = ""
     @State private var password = ""
-    @State private var espIp = ""
-    @State private var espGw = ""
-    @State private var espMask = ""
-    @State private var espDns = ""
-    @State private var ipMessage: String?
-    @State private var ipLoaded = false   // az IP-mezők csak akkor töltődnek, ha már megjött az állapot (különben üresen DHCP-t mentene)
 
     var body: some View {
         NavigationStack {
@@ -161,31 +155,11 @@ struct SettingsView: View {
                 Section {
                     SecureField("Weboldal jelszó", text: $password)
                 } header: {
-                    Text("Jelszó")
+                    Text("Az app belépése")
                 } footer: {
-                    Text("Felhasználó: admin. Ugyanaz a jelszó, mint az erősítő weboldalán.")
+                    Text("Felhasználó: admin. Ugyanaz a jelszó, mint az erősítő weboldalán (a „Mentés” csak az appban tárolja; az erősítő jelszava lent változtatható).")
                 }
-                Section {
-                    ipField("Fix IP-cím (üresen: DHCP)", $espIp)
-                    ipField("Átjáró (router)", $espGw)
-                    ipField("Maszk (üresen: 255.255.255.0)", $espMask)
-                    ipField("DNS (üresen: az átjáró)", $espDns)
-                    Button("Mentés az erősítőn") {
-                        Task {
-                            ipMessage = await client.setNetworkIP(ip: espIp, gateway: espGw, mask: espMask, dns: espDns)
-                            host = client.host
-                        }
-                    }
-                    .disabled(!ipLoaded || client.busy)
-                    if let error = client.status?.ipError, !error.isEmpty {
-                        Text("IP-hiba: \(error) – az erősítő DHCP-t használ.").font(.callout).foregroundStyle(.red)
-                    }
-                    if let ipMessage { Text(ipMessage).font(.callout).foregroundStyle(.secondary) }
-                } header: {
-                    Text("Az erősítő IP-címe")
-                } footer: {
-                    Text("Jelenleg: \(client.status?.ipMode ?? "-"). Hibás beállításnál az erősítő DHCP-t használ. Az erősítő a mentés után pár másodpercre lecsatlakozik; a relék nem kapcsolnak.")
-                }
+                EspSettingsSections(appPassword: $password, host: $host)
             }
             .navigationTitle("Eszköz")
             .toolbar {
@@ -204,14 +178,6 @@ struct SettingsView: View {
                 host = client.host
                 password = client.password
                 discovery.start()
-            }
-            .onChange(of: client.status?.power, initial: true) { _, _ in
-                guard !ipLoaded, let s = client.status else { return }
-                espIp = s.cfgIp ?? ""
-                espGw = s.cfgGw ?? ""
-                espMask = s.cfgMask ?? ""
-                espDns = s.cfgDns ?? ""
-                ipLoaded = true
             }
             .onDisappear { discovery.stop() }
         }
@@ -295,5 +261,119 @@ struct FirmwareSection: View {
         let r = await client.uploadFirmware(file.data, filename: file.name)
         result = (r.ok, r.message)
         if r.ok { self.file = nil }
+    }
+}
+
+/// Az erősítő (ESP) beállításai: ugyanazok és ugyanúgy, mint a weboldalon (normál és AP mód).
+/// Az üresen hagyott mező nem változik; törlés csak kifejezett jelöléssel (Nyílt WiFi, MQTT kikapcsolása, DHCP).
+struct EspSettingsSections: View {
+    @Environment(ErositoClient.self) private var client
+    @Binding var appPassword: String
+    @Binding var host: String
+    @State private var ssid = ""
+    @State private var wifiPass = ""
+    @State private var wifiOpen = false
+    @State private var mqttUri = ""
+    @State private var mqttUser = ""
+    @State private var mqttPass = ""
+    @State private var mqttOff = false
+    @State private var webPass = ""
+    @State private var ipMode = "keep"
+    @State private var ip = ""
+    @State private var gw = ""
+    @State private var mask = ""
+    @State private var dns = ""
+    @State private var loaded = false   // a mezők az első állapotból töltődnek
+    @State private var message: (ok: Bool, text: String)?
+
+    var body: some View {
+        Group {
+            Section {
+                TextField("Hálózat neve (SSID)", text: $ssid).textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Jelszó (üresen: nem változik)", text: $wifiPass).disabled(wifiOpen)
+                Toggle("Nyílt WiFi (jelszó nélkül)", isOn: $wifiOpen)
+            } header: {
+                Text("Az erősítő WiFi-je")
+            } footer: {
+                Text("Más hálózatra váltáskor a telefont is tedd át arra, majd keresd meg újra az erősítőt. Hibás adatnál 30 s után AP módba lép (Erosito-XXXX).")
+            }
+            Section("MQTT (Home Assistant)") {
+                TextField("Cím, pl. mqtt://192.168.1.10:1883", text: $mqttUri).keyboardType(.URL)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().disabled(mqttOff)
+                TextField("Felhasználó", text: $mqttUser).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(mqttOff)
+                SecureField("Jelszó (üresen: nem változik)", text: $mqttPass).disabled(mqttOff)
+                Toggle("MQTT kikapcsolása", isOn: $mqttOff)
+            }
+            Section {
+                SecureField("Új jelszó (legalább 8 karakter; üresen: nem változik)", text: $webPass)
+            } header: {
+                Text("Az erősítő weboldal-jelszava")
+            } footer: {
+                Text("Csere után az app automatikusan az új jelszót használja; a többi böngészőben újra be kell lépni.")
+            }
+            Section {
+                Picker("IP-cím", selection: $ipMode) {
+                    Text("Nem változik").tag("keep")
+                    Text("DHCP (a router adja)").tag("dhcp")
+                    Text("Fix IP").tag("fix")
+                }
+                if ipMode == "fix" {
+                    ipField("Fix IP-cím", $ip)
+                    ipField("Átjáró (router)", $gw)
+                    ipField("Maszk (üresen: nem változik)", $mask)
+                    ipField("DNS (üresen: nem változik)", $dns)
+                }
+                if let error = client.status?.ipError, !error.isEmpty {
+                    Text("IP-hiba: \(error) – az erősítő DHCP-t használ.").font(.callout).foregroundStyle(.red)
+                }
+            } header: {
+                Text("Az erősítő IP-címe")
+            } footer: {
+                Text("Jelenleg: \(client.status?.ipMode ?? "-"). Hibás fix IP-t az erősítő nem ment el.")
+            }
+            Section {
+                Button { Task { await save() } } label: {
+                    Label("Mentés az erősítőn", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(!loaded || client.busy)
+                if let message {
+                    Label(message.text, systemImage: message.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.callout).foregroundStyle(message.ok ? .green : .red)
+                }
+            } footer: {
+                Text("Az üresen hagyott mező nem változik (mint a weboldalon). A relék nem kapcsolnak; WiFi- vagy IP-változáskor az erősítő pár másodpercre lecsatlakozik.")
+            }
+        }
+        .onChange(of: client.status?.power, initial: true) { _, _ in load() }
+    }
+
+    private func load() {
+        guard !loaded, let s = client.status else { return }
+        ssid = s.cfgSsid ?? ""
+        mqttUri = s.cfgMqttUri ?? ""
+        mqttUser = s.cfgMqttUser ?? ""
+        ip = s.cfgIp ?? ""
+        gw = s.cfgGw ?? ""
+        mask = s.cfgMask ?? ""
+        dns = s.cfgDns ?? ""
+        ipMode = (s.cfgIp ?? "").isEmpty ? "dhcp" : "fix"
+        loaded = true
+    }
+
+    private func save() async {
+        var f: [(String, String)] = [("ssid", ssid), ("mqtt_uri", mqttUri), ("mqtt_user", mqttUser)]
+        if wifiOpen { f.append(("open", "1")) } else if !wifiPass.isEmpty { f.append(("pass", wifiPass)) }
+        if mqttOff { f.append(("mqtt_off", "1")) } else if !mqttPass.isEmpty { f.append(("mqtt_pass", mqttPass)) }
+        if !webPass.isEmpty { f.append(("web_pass", webPass)) }
+        if ipMode != "keep" { f.append(("ip_mode", ipMode)) }
+        if ipMode == "fix" { f += [("ip", ip), ("gw", gw), ("mask", mask), ("dns", dns)] }
+        let r = await client.saveConfig(f, newWebPass: webPass.count >= 8 ? webPass : nil)
+        message = (r.ok, r.message)
+        if r.ok {
+            wifiPass = ""; mqttPass = ""; webPass = ""; wifiOpen = false; mqttOff = false
+        }
+        appPassword = client.password
+        host = client.host
     }
 }

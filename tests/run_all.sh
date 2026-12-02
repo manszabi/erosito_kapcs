@@ -49,7 +49,7 @@ for v in C3_true_true S3_true_false; do for i in $(seq 20 28); do ./sim_$v $i > 
 
 echo "== 5. Célzott tesztek"
 for v in $VARS; do
-  TS='"62" "64 A" "64 B" "64 C" "64 D" "64 E" "64 F" "67 R" "67 H" "69" "70" "71" "71 R" "71 P" "72" "73" "73 B"'; case $v in *_true) TS="$TS \"65\" \"66\" \"67\"";; esac
+  TS='"62" "64 A" "64 B" "64 C" "64 D" "64 E" "64 F" "67 R" "67 H" "69" "70" "71" "71 R" "71 P" "72" "73" "73 B" "74"'; case $v in *_true) TS="$TS \"65\" \"66\" \"67\"";; esac
   eval "set -- $TS"
   for t in "$@"; do r=$(./sim_$v $t 2>&1 | tail -1); case "$r" in *RENDBEN*) ;; *) bad "$v $t: $r";; esac; done
   case $v in *_true) ok "$v: sorozatos kiesés, memória-őr, hangszóróvédő, tápfigyelés, hűtőborda, mentett hiba, gomb, lábkiosztás, frissítés / szerviz-AP";;

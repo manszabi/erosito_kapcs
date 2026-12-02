@@ -307,8 +307,8 @@ Ki- és bekapcsolható a program elején: `#define HOME_ASSISTANT true` / `false
 ### Fix IP-cím
 
 - Megadható a `secrets.h`-ban (`STATIC_IP`, `STATIC_GW`, `STATIC_MASK`, `STATIC_DNS`), a weboldalon (AP módban is) és az iOS-appban; a mentett érték felülírja a `secrets.h`-t.
-- **Üres IP-cím: DHCP.** Hibás beállításnál (rossz formátum, az átjáró nincs az alhálózatban, hálózati / szórási cím, nem összefüggő maszk) is DHCP; az ok a soros naplóban és a weboldal „IP-hiba” sorában látszik.
-- Maszk üresen: 255.255.255.0; DNS üresen: az átjáró.
+- **IP-mód:** „DHCP” vagy „Fix IP” (a weboldalon és az appban is). Fix IP-nél az üresen hagyott mező (átjáró, maszk, DNS) a meglévő értéket tartja; ha még nincs érték: maszk 255.255.255.0, DNS az átjáró. DHCP-re váltáskor az átjáró / maszk / DNS megmarad egy későbbi fix IP-hez.
+- **Hibás fix IP** (rossz formátum, az átjáró nincs az alhálózatban, hálózati / szórási cím, nem összefüggő maszk): a mentés elutasítja, a régi beállítás marad, az okot kiírja. Ha egy korábban mentett (pl. `secrets.h`-ból jövő) fix IP hibás, az ESP DHCP-t használ; az ok a soros naplóban és az „IP-hiba” sorban látszik.
 - Mentés után az ESP újraindulás nélkül csatlakozik újra (a relék nem engednek el); a weboldal és az iOS-app az új címre vált.
 - A fix címet a router DHCP-tartományán kívül válaszd, hogy ne ütközzön más eszközzel.
 
@@ -319,7 +319,10 @@ Normál üzemben az ESP IP-címén vagy a `http://erosito.local` címen érhető
 - **Állapot** (2 s-onként frissül): be / ki, RL2, trigger, várakozás, hiba, figyelmeztetés, hűtőborda, számlálók, optó, WiFi, IP, MQTT, firmware-verzió.
 - **Firmware frissítése** (`WIFI_OTA`): lásd „Firmware-frissítés WiFi-n”.
 - **Vezérlés:** Bekapcsolás / Kikapcsolás (ugyanazok a szabályok, mint a gombnál), Trigger figyelés be / ki (mentve, mint a két rövid gombnyomás).
-- **Beállítások:** WiFi név és jelszó, MQTT cím, felhasználó és jelszó, weboldal jelszó. Az üresen hagyott jelszómezők nem változnak; üres MQTT cím = nincs MQTT.
+- **Beállítások** (normál és AP módban, és az iOS-appban is ugyanígy): WiFi név és jelszó, MQTT cím, felhasználó és jelszó, weboldal jelszó, IP-cím (DHCP / fix).
+  - **Az üresen hagyott mező nem változik** (a meglévő érték marad).
+  - Törlés csak jelöléssel: **„Nyílt WiFi (jelszó nélkül)”** (a WiFi jelszó törlése), **„MQTT kikapcsolása”** (cím, felhasználó, jelszó törlése), IP-módnál **„DHCP”**.
+  - WiFi jelszó: 8–63 karakter (WPA2); weboldal jelszó: legalább 8 karakter. Ennél rövidebbet nem ment el, és kiírja.
 - **Elfelejtett jelszó:** a gomb 5–8 s-os nyomása (a LED gyors villogásakor elengedve) vagy a soros `W` parancs törli a mentett hálózati beállításokat (vissza a `secrets.h` / AP módhoz; a weboldal jelszava ismét `AP_PASS`).
 - **Hol tárolódik:** a weboldalon mentett WiFi / MQTT / weboldal-jelszó az ESP flash-memóriájában (NVS), egy csomagban; az iOS-appban mentett fix IP külön. A mentett érték felülírja a `secrets.h`-t, és megmarad áramszünet, újraindítás és új firmware feltöltése után is; a `secrets.h` későbbi módosítása addig nem hat, amíg a mentett beállítást nem törlöd.
 
