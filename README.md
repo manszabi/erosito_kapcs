@@ -7,6 +7,8 @@ Toroidtrafós erősítő be- és kikapcsolása gombbal vagy 12 V-os triggerrel, 
 
 ## Lábkiosztás
 
+Alkatrészlista (táppal, egyenirányítással, szűréssel): [ALKATRESZLISTA.md](ALKATRESZLISTA.md).
+
 A program a XIAO D-lábneveit használja, így a bekötés **mindkét lapon azonos**; a GPIO-számot a kiválasztott alaplap határozza meg.
 
 A program elején öt kapcsoló van:
@@ -23,11 +25,11 @@ A program elején öt kapcsoló van:
 
 | Láb | GPIO | Funkció | Bekötés | Megjegyzés |
 |---|---|---|---|---|
-| D0 | 2 | DC-érzékelő (hangszóróvédő) | 2 × LTV814 kimenete közösítve a GND-re, 47k felhúzó a 3V3-ra, 100 nF a GND-re | LOW = DC. Indítási láb, induláskor HIGH kell: a 47k felhúzó biztosítja |
+| D0 | 2 | DC-érzékelő (hangszóróvédő) | 2 × H11AA4X (vagy LTV-814) kimenete közösítve a GND-re, 47k felhúzó a 3V3-ra, 100 nF a GND-re | LOW = DC. Indítási láb, induláskor HIGH kell: a 47k felhúzó biztosítja |
 | D1 | 3 | LED | tranzisztorral | HIGH = világít |
 | D2 | 4 | Bal erősítő táp | 2 optó (+ és − ág) sorban a GND-re, 47k felhúzó, 100 nF | LOW = mindkét ág rendben |
 | D3 | 5 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
-| D4 | 6 | Hálózatfigyelés (RL1 után) | CNY17-3 + DB106 + 3 × 43k, 43k felhúzó | LOW = van hálózat |
+| D4 | 6 | Hálózatfigyelés (RL1 után) | H11AA4X + 3 × 43k (vagy CNY17-3 + DB106), 43k felhúzó | LOW = van hálózat |
 | D5 | 7 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
 | D6 | 21 | Jobb erősítő táp | mint a D2, de 1k soros ellenállással | UART TX láb (ezért az 1k) |
 | D7 | 20 | Hangszórórelék (bal + jobb) | BC337: 470 Ω a bázisra, 10k lehúzó | UART RX láb |
@@ -44,7 +46,7 @@ A program elején öt kapcsoló van:
 | D1 | 3 | LED | tranzisztorral | HIGH = világít |
 | D2 | 4 | **Gomb** | a GND-re (belső felhúzó) | |
 | D3 | 5 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
-| D4 | 6 | Hálózatfigyelés (RL1 után) | CNY17-3 + DB106 + 3 × 43k, 43k felhúzó | LOW = van hálózat |
+| D4 | 6 | Hálózatfigyelés (RL1 után) | H11AA4X + 3 × 43k (vagy CNY17-3 + DB106), 43k felhúzó | LOW = van hálózat |
 | D5 | 7 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
 | D6 | 21 | szabad | – | UART TX |
 | D7 | 20 | szabad | – | UART RX |
@@ -57,11 +59,11 @@ A program elején öt kapcsoló van:
 
 | Láb | GPIO | Funkció | Bekötés | Megjegyzés |
 |---|---|---|---|---|
-| D0 | 1 | DC-érzékelő (hangszóróvédő) | 2 × LTV814 kimenete közösítve a GND-re, 47k felhúzó, 100 nF | LOW = DC |
+| D0 | 1 | DC-érzékelő (hangszóróvédő) | 2 × H11AA4X (vagy LTV-814) kimenete közösítve a GND-re, 47k felhúzó, 100 nF | LOW = DC |
 | D1 | 2 | LED | tranzisztorral | HIGH = világít |
 | D2 | 3 | Bal erősítő táp | 2 optó (+ és − ág) sorban a GND-re, 47k felhúzó, 100 nF | LOW = mindkét ág rendben |
 | D3 | 4 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
-| D4 | 5 | Hálózatfigyelés (RL1 után) | CNY17-3 + DB106 + 3 × 43k, 43k felhúzó | LOW = van hálózat |
+| D4 | 5 | Hálózatfigyelés (RL1 után) | H11AA4X + 3 × 43k (vagy CNY17-3 + DB106), 43k felhúzó | LOW = van hálózat |
 | D5 | 6 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
 | D6 | 43 | Jobb erősítő táp | mint a D2, de 1k soros ellenállással | UART TX láb (ezért az 1k) |
 | D7 | 44 | Hangszórórelék (bal + jobb) | BC337: 470 Ω a bázisra, 10k lehúzó | UART RX láb |
@@ -79,7 +81,7 @@ A program elején öt kapcsoló van:
 | D1 | 2 | LED | tranzisztorral | HIGH = világít |
 | D2 | 3 | **Gomb** | a GND-re (belső felhúzó) | |
 | D3 | 4 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
-| D4 | 5 | Hálózatfigyelés (RL1 után) | CNY17-3 + DB106 + 3 × 43k, 43k felhúzó | LOW = van hálózat |
+| D4 | 5 | Hálózatfigyelés (RL1 után) | H11AA4X + 3 × 43k (vagy CNY17-3 + DB106), 43k felhúzó | LOW = van hálózat |
 | D5 | 6 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
 | D6 | 43 | szabad | – | UART TX |
 | D7 | 44 | szabad | – | UART RX |
