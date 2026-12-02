@@ -1,4 +1,4 @@
-// Felület: be / ki, trigger figyelés, állapot, firmware-frissítés; beállítások (keresés, kézi cím, jelszó)
+// Felület: be / ki, trigger figyelés, állapot, firmware-frissítés; beállítások (keresés, kézi cím, jelszó, az erősítő WiFi / MQTT / jelszó / IP-beállítása)
 import SwiftUI
 import UniformTypeIdentifiers
 

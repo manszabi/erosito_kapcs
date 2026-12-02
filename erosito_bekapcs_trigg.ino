@@ -12,7 +12,7 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
-struct NetCfg;   // előre: az Arduino IDE a függvény-prototípusokat a fájl elejére teszi (ipCfgDiffers, ipFromArgs)
+struct NetCfg;   // előre: az Arduino IDE a függvény-prototípusokat a fájl elejére teszi (ipCfgDiffers)
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -1557,45 +1557,26 @@ void netCfgLoad() {
   webToken[0] = 0;
   if (!netPrefs.begin("net", true)) return;   // nincs mentett beállítás
   if (netPrefs.isKey("token")) netPrefs.getString("token", webToken, sizeof webToken);
-  if (netPrefs.isKey("ssid")) {
-    netPrefs.getString("ssid", ncfg.ssid, sizeof ncfg.ssid);
-    netPrefs.getString("pass", ncfg.pass, sizeof ncfg.pass);
-    netPrefs.getString("mqttUri", ncfg.mqttUri, sizeof ncfg.mqttUri);
-    netPrefs.getString("mqttUser", ncfg.mqttUser, sizeof ncfg.mqttUser);
-    netPrefs.getString("mqttPass", ncfg.mqttPass, sizeof ncfg.mqttPass);
-    netPrefs.getString("webPass", ncfg.webPass, sizeof ncfg.webPass);
-  }
-  if (netPrefs.isKey("ip")) {   // a fix IP külön is menthető (iOS-app)
-    netPrefs.getString("ip", ncfg.ip, sizeof ncfg.ip);
-    netPrefs.getString("gw", ncfg.gw, sizeof ncfg.gw);
-    netPrefs.getString("mask", ncfg.mask, sizeof ncfg.mask);
-    netPrefs.getString("dns", ncfg.dns, sizeof ncfg.dns);
-  }
+  // kulcsonként: csak a weboldalon / appban ténylegesen mentett érték írja felül a secrets.h-t
+  struct { const char *key; char *dst; size_t len; } keys[] = {
+    {"ssid", ncfg.ssid, sizeof ncfg.ssid}, {"pass", ncfg.pass, sizeof ncfg.pass}, {"mqttUri", ncfg.mqttUri, sizeof ncfg.mqttUri},
+    {"mqttUser", ncfg.mqttUser, sizeof ncfg.mqttUser}, {"mqttPass", ncfg.mqttPass, sizeof ncfg.mqttPass},
+    {"webPass", ncfg.webPass, sizeof ncfg.webPass}, {"ip", ncfg.ip, sizeof ncfg.ip}, {"gw", ncfg.gw, sizeof ncfg.gw},
+    {"mask", ncfg.mask, sizeof ncfg.mask}, {"dns", ncfg.dns, sizeof ncfg.dns}};
+  for (auto &k : keys)
+    if (netPrefs.isKey(k.key)) netPrefs.getString(k.key, k.dst, k.len);
   netPrefs.end();
 }
 
-bool netCfgSave() {
+// csak a megváltozott csoport kerül az NVS-be (a többi marad a secrets.h-ból / a korábbi mentésből)
+bool netCfgSave(bool wifi, bool mqtt, bool web, bool ip) {
   if (!netPrefs.begin("net", false)) return false;
-  bool ok = netPrefs.putString("ssid", ncfg.ssid) == strlen(ncfg.ssid);
-  ok &= netPrefs.putString("pass", ncfg.pass) == strlen(ncfg.pass);
-  ok &= netPrefs.putString("mqttUri", ncfg.mqttUri) == strlen(ncfg.mqttUri);
-  ok &= netPrefs.putString("mqttUser", ncfg.mqttUser) == strlen(ncfg.mqttUser);
-  ok &= netPrefs.putString("mqttPass", ncfg.mqttPass) == strlen(ncfg.mqttPass);
-  ok &= netPrefs.putString("webPass", ncfg.webPass) == strlen(ncfg.webPass);
-  ok &= netPrefs.putString("ip", ncfg.ip) == strlen(ncfg.ip);
-  ok &= netPrefs.putString("gw", ncfg.gw) == strlen(ncfg.gw);
-  ok &= netPrefs.putString("mask", ncfg.mask) == strlen(ncfg.mask);
-  ok &= netPrefs.putString("dns", ncfg.dns) == strlen(ncfg.dns);
-  netPrefs.end();
-  return ok;
-}
-
-bool netIpSave() {   // csak a fix IP (iOS-app): a WiFi / MQTT / jelszó nem kerül az NVS-be, a secrets.h értéke érvényes marad
-  if (!netPrefs.begin("net", false)) return false;
-  bool ok = netPrefs.putString("ip", ncfg.ip) == strlen(ncfg.ip);
-  ok &= netPrefs.putString("gw", ncfg.gw) == strlen(ncfg.gw);
-  ok &= netPrefs.putString("mask", ncfg.mask) == strlen(ncfg.mask);
-  ok &= netPrefs.putString("dns", ncfg.dns) == strlen(ncfg.dns);
+  bool ok = true;
+  auto put = [&](const char *k, const char *v) { ok &= netPrefs.putString(k, v) == strlen(v); };
+  if (wifi) { put("ssid", ncfg.ssid); put("pass", ncfg.pass); }
+  if (mqtt) { put("mqttUri", ncfg.mqttUri); put("mqttUser", ncfg.mqttUser); put("mqttPass", ncfg.mqttPass); }
+  if (web) put("webPass", ncfg.webPass);
+  if (ip) { put("ip", ncfg.ip); put("gw", ncfg.gw); put("mask", ncfg.mask); put("dns", ncfg.dns); }
   netPrefs.end();
   return ok;
 }
@@ -2033,39 +2014,6 @@ void webTrigger() {   // csak egyértelmű kérésre változtat
   web.send(200, "text/plain", "OK");
 }
 
-// fix IP a kérés mezőiből (ip, gw, mask, dns): üres IP vagy hiba -> DHCP; nullptr = rendben, egyébként a hiba oka
-const char *ipFromArgs(NetCfg &n) {
-  uint32_t o[4];
-  String ip = web.arg("ip"), gw = web.arg("gw"), mask = web.arg("mask"), dnsIp = web.arg("dns");
-  ip.trim(); gw.trim(); mask.trim(); dnsIp.trim();
-  const char *err = ip.length() ? ipCheck(ip.c_str(), gw.c_str(), mask.c_str(), dnsIp.c_str(), o) : nullptr;
-  if (!ip.length() || err) {
-    n.ip[0] = n.gw[0] = n.mask[0] = n.dns[0] = 0;
-    return err;
-  }
-  char *dst[4] = {n.ip, n.gw, n.mask, n.dns};   // egységes alak (pl. 192.168.01.5 -> 192.168.1.5)
-  for (int i = 0; i < 4; i++)
-    snprintf(dst[i], sizeof n.ip, "%lu.%lu.%lu.%lu", (unsigned long)(o[i] >> 24), (unsigned long)((o[i] >> 16) & 0xFF),
-             (unsigned long)((o[i] >> 8) & 0xFF), (unsigned long)(o[i] & 0xFF));
-  if (!dnsIp.length()) n.dns[0] = 0;   // üres DNS: marad az átjáró (később is követi)
-  return nullptr;
-}
-
-void webNetIp() {   // iOS-app: fix IP vagy DHCP (JSON válasz); hibás beállításnál DHCP
-  if (!apiAuth()) return;
-  NetCfg n = ncfg;
-  const char *err = ipFromArgs(n);
-  bool wifiChanged = ipCfgDiffers(n, ncfg);
-  ncfg = n;
-  bool ok = netIpSave();
-  requestReconfig(wifiChanged, false);
-  slogc("IP beallitas (app): %s%s%s\n", ncfg.ip[0] ? ncfg.ip : "DHCP", err ? ", hiba: " : "", err ? err : "");
-  char js[200];
-  snprintf(js, sizeof js, "{\"ok\":%s,\"mode\":\"%s\",\"ip\":\"%s\",\"error\":\"%s\"}", (ok && !err) ? "true" : "false",
-           ncfg.ip[0] ? "fix" : "dhcp", ncfg.ip, err ? err : (ok ? "" : "a mentés nem sikerült"));
-  web.send(200, "application/json; charset=utf-8", js);
-}
-
 // Beállítások mentése: közös a weboldalon (normál és AP mód) és az iOS-appban (json=1).
 // Üres mező = a meglévő érték marad. Törlés csak kifejezett jelöléssel: open=1 (nyílt WiFi, jelszó nélkül),
 // mqtt_off=1 (MQTT kikapcsolása: cím, felhasználó, jelszó törlése), ip_mode=dhcp (fix IP helyett DHCP).
@@ -2078,7 +2026,7 @@ void webConfig() {   // mentés NVS-be, majd élő újracsatlakozás (nincs újr
   auto note = [&](const char *t) { if (msg[0]) strlcat(msg, " ", sizeof msg); strlcat(msg, t, sizeof msg); };
   String v;
   // WiFi
-  if ((v = web.arg("ssid")).length()) strlcpy(n.ssid, v.c_str(), sizeof n.ssid);
+  if ((v = web.arg("ssid")).length()) { strlcpy(n.ssid, v.c_str(), sizeof n.ssid); utf8Trim(n.ssid); }
   if (web.arg("open") == "1") {
     n.pass[0] = 0;
   } else if ((v = web.arg("pass")).length()) {
@@ -2130,13 +2078,15 @@ void webConfig() {   // mentés NVS-be, majd élő újracsatlakozás (nincs újr
       note(t);
     }
   }
-  bool wifiChanged = strcmp(n.ssid, ncfg.ssid) || strcmp(n.pass, ncfg.pass) || ipCfgDiffers(n, ncfg);
+  bool ssidPassChanged = strcmp(n.ssid, ncfg.ssid) || strcmp(n.pass, ncfg.pass);
+  bool ipChanged = ipCfgDiffers(n, ncfg) || strcmp(n.ip, ncfg.ip) || strcmp(n.gw, ncfg.gw) || strcmp(n.mask, ncfg.mask) || strcmp(n.dns, ncfg.dns);
+  bool wifiChanged = ssidPassChanged || ipCfgDiffers(n, ncfg);
   bool mqttChanged = strcmp(n.mqttUri, ncfg.mqttUri) || strcmp(n.mqttUser, ncfg.mqttUser) || strcmp(n.mqttPass, ncfg.mqttPass);
-  bool changed = wifiChanged || mqttChanged || pwChanged;
+  bool changed = ssidPassChanged || ipChanged || mqttChanged || pwChanged;
   bool ok = true;
   if (changed) {
     ncfg = n;
-    ok = netCfgSave();
+    ok = netCfgSave(ssidPassChanged, mqttChanged, pwChanged, ipChanged);
     if (pwChanged) {   // jelszócsere: a többi bejelentkezés érvénytelen, ez a böngésző új sütit kap
       tokenNew();
       setAuthCookie();
@@ -2153,7 +2103,7 @@ void webConfig() {   // mentés NVS-be, majd élő újracsatlakozás (nincs újr
     jsonEsc(ms, sizeof ms, m);
     char js[sizeof ms + 200];
     snprintf(js, sizeof js, "{\"ok\":%s,\"changed\":%s,\"wifi\":%s,\"mqtt\":%s,\"web_pass\":%s,\"ip_mode\":\"%s\",\"ip\":\"%s\",\"msg\":\"%s\"}",
-             ok && !ipError ? "true" : "false", changed ? "true" : "false", wifiChanged ? "true" : "false",
+             ok && !msg[0] ? "true" : "false", changed ? "true" : "false", wifiChanged ? "true" : "false",
              mqttChanged ? "true" : "false", pwChanged ? "true" : "false", ncfg.ip[0] ? "fix" : "dhcp", ncfg.ip, ms);
     web.send(200, "application/json; charset=utf-8", js);
     return;
@@ -2487,7 +2437,6 @@ void netInit() {   // beállítások betöltése, WiFi indítása, weboldal útv
   web.on("/api/power", HTTP_POST, webPower);
   web.on("/api/trigger", HTTP_POST, webTrigger);
   web.on("/api/config", HTTP_POST, webConfig);
-  web.on("/api/netip", HTTP_POST, webNetIp);
 #if OTA_ENABLED
   web.on("/update", HTTP_POST, [] { otaReply(web, "/"); },
          [] { otaUploadChunk(web, cookieOk() || web.authenticate("admin", ncfg.webPass)); });
