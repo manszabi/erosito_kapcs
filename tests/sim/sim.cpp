@@ -439,31 +439,31 @@ int main(int argc,char**argv){
     httpReq("/manifest.json",{},"","",HTTP_GET); FILE*f=fopen("manifest.json","w"); fputs(lastBody.c_str(),f); fclose(f);
     httpReq("/",{},"","",HTTP_GET); httpReq("/",{},"ujjelszo99","",HTTP_GET); printf("  / Basic jelszoval: HTTP %d\n",lastCode);
     FILE*g=fopen("page.html","w"); fputs(lastBody.c_str(),g); fclose(g); }
-  if(sc==27){ puts("== S27: fix IP weboldalrol es appbol; hibas beallitas -> DHCP; a relek nem erintettek");
+  if(sc==27){ puts("== S27: fix IP weboldalrol es appbol; hibas beallitas -> a regi marad; a relek nem erintettek");
     nvsStr={{"ssid","otthon"},{"pass","jelszo123"},{"mqttUri",""},{"mqttUser",""},{"mqttPass",""},{"webPass","admin1234"}};
     rr=ESP_RST_EXT; setTrig(true); setup(); netInit();
     scen=[]{ static unsigned long lp=0; if(T-lp>=10){lp=T; netPoll();}
       auto st=[](const char*t){ httpReq("/api/status",{},"admin1234","",HTTP_GET); size_t a=lastBody.find("\"ip\":"); size_t m=lastBody.find("\"ip_mode\":"); size_t e=lastBody.find("\"ip_error\":");
         printf("  [%7.3f] %s: %s | %s | %s\n",T/1000.0,t,lastBody.substr(a,22).c_str(),lastBody.substr(m,25).c_str(),lastBody.substr(e,50).c_str()); };
       if(T==8000) st("indulas (DHCP)");
-      if(T==10000){ httpReq("/api/config",{{"ssid","otthon"},{"mqtt_uri",""},{"mqtt_user",""},{"ip","192.168.01.77"},{"gw","192.168.1.1"},{"mask",""},{"dns",""}},"admin1234");
+      if(T==10000){ httpReq("/api/config",{{"ssid","otthon"},{"mqtt_uri",""},{"mqtt_user",""},{"ip_mode","fix"},{"ip","192.168.01.77"},{"gw","192.168.1.1"},{"mask",""},{"dns",""}},"admin1234");
                     printf("  weboldal mentes: HTTP %d, NVS ip=%s gw=%s mask=%s, atiranyitas: %s\n",lastCode,nvsStr["ip"].c_str(),nvsStr["gw"].c_str(),nvsStr["mask"].c_str(), lastBody.find("url=http://192.168.1.77/")!=std::string::npos?"az uj cimre":"NEM"); }
       if(T==16000) st("fix IP utan");
-      if(T==18000){ httpReq("/api/netip",{{"ip","192.168.1.80"},{"gw","192.168.2.1"},{"mask",""},{"dns",""}},"admin1234"); printf("  app, hibas atjaro: %s\n",lastBody.c_str()); }
+      if(T==18000){ httpReq("/api/config",{{"json","1"},{"ip_mode","fix"},{"ip","192.168.1.80"},{"gw","192.168.2.1"}},"admin1234"); printf("  app, hibas atjaro: %s\n",lastBody.c_str()); }
       if(T==24000) st("hibas beallitas utan");
-      if(T==26000){ httpReq("/api/netip",{{"ip","192.168.1.90"},{"gw","192.168.1.1"},{"mask","255.255.255.0"},{"dns","1.1.1.1"}},"admin1234"); printf("  app, jo: %s\n",lastBody.c_str()); }
+      if(T==26000){ httpReq("/api/config",{{"json","1"},{"ip_mode","fix"},{"ip","192.168.1.90"},{"gw","192.168.1.1"},{"mask","255.255.255.0"},{"dns","1.1.1.1"}},"admin1234"); printf("  app, jo: %s\n",lastBody.c_str()); }
       if(T==32000) st("app utan");
-      if(T==34000){ httpReq("/api/netip",{{"ip",""}},"admin1234"); printf("  app, ures IP: %s\n",lastBody.c_str()); }
+      if(T==34000){ httpReq("/api/config",{{"json","1"},{"ip_mode","dhcp"}},"admin1234"); printf("  app, ures IP: %s\n",lastBody.c_str()); }
       if(T==40000) st("vissza DHCP-re"); };
     run(41000); printf("  WiFi.config hivasok: %d\n", configCalls); }
   if(sc==28){ puts("== S28: csak MQTT-modositas nem bontja a WiFit; WiFi-valtas 1,5 s-mal a valasz utan; hibas kerdesre 400");
     nvsStr={{"ssid","otthon"},{"pass","jelszo123"},{"mqttUri",""},{"mqttUser",""},{"mqttPass",""},{"webPass","admin1234"}};
     rr=ESP_RST_EXT; setTrig(false); setup(); netInit();
     scen=[]{ static unsigned long lp=0; if(T-lp>=10){lp=T; netPoll();}
-      if(T==8000){ int d0=discCount; httpReq("/api/config",{{"ssid","otthon"},{"mqtt_uri","mqtt://192.168.1.10:1883"},{"mqtt_user","u"},{"ip",""}},"admin1234");
-                   printf("  csak MQTT mentve: HTTP %d, valasz: %s\n", lastCode, lastBody.find("Újracsatlakozás")!=std::string::npos?"ujracsatlakozas":"mentve (WiFi marad)"); (void)d0; }
+      if(T==8000){ int d0=discCount; httpReq("/api/config",{{"ssid","otthon"},{"mqtt_uri","mqtt://192.168.1.10:1883"},{"mqtt_user","u"}},"admin1234");
+                   printf("  csak MQTT mentve: HTTP %d, valasz: %s\n", lastCode, lastBody.find("újracsatlakozik")!=std::string::npos?"ujracsatlakozas":"mentve (WiFi marad)"); (void)d0; }
       if(T==12000) printf("  WiFi bontasok az MQTT-mentes utan: %d (vart: 0)\n", discCount);
-      if(T==14000){ httpReq("/api/netip",{{"ip","192.168.1.90"},{"gw","192.168.1.1"}},"admin1234"); printf("  [%7.3f] IP mentve, valasz kiment: HTTP %d\n",T/1000.0,lastCode); }
+      if(T==14000){ httpReq("/api/config",{{"json","1"},{"ip_mode","fix"},{"ip","192.168.1.90"},{"gw","192.168.1.1"}},"admin1234"); printf("  [%7.3f] IP mentve, valasz kiment: HTTP %d\n",T/1000.0,lastCode); }
       if(T==18000) printf("  WiFi bontas ideje: %.3f s (a valasz utan %.1f s)\n", lastDisc/1000.0, (lastDisc-14000)/1000.0);
       if(T==19000){ httpReq("/api/trigger",{},"admin1234"); printf("  /api/trigger parameter nelkul: HTTP %d, trigger figyeles: %s\n",lastCode, trigOff?"KI (HIBA)":"marad BE"); }
       if(T==19001){ httpReq("/api/power",{{"state","xyz"}},"admin1234"); printf("  /api/power state=xyz: HTTP %d\n",lastCode); } };
@@ -482,7 +482,7 @@ int main(int argc,char**argv){
         if(T%60000==7){ httpReq("/",{},"","",HTTP_GET); httpReq("/login",{},"","",HTTP_GET); httpReq("/login",{{"pw","rossz"}},"","",HTTP_POST); httpReq("/manifest.json",{},"","",HTTP_GET); httpReq("/api/id",{},"","",HTTP_GET); httpReq("/nincs",{},"","",HTTP_GET); }
         if(T%300000==11){ httpReq("/api/power",{{"state", (T/300000)&1?"on":"off"}},"admin1234"); httpReq("/api/trigger",{{"enabled",(T/600000)&1?"0":"1"}},"admin1234"); }
         if(T%3600000==13){ httpReq("/api/config",{{"ssid","otthon"},{"pass","jelszo123"},{"mqtt_uri",(T/3600000)&1?"mqtt://x":"mqtt://y"},{"mqtt_user",""}},"admin1234"); saves++; }
-        if(T%7200000==17){ httpReq("/api/netip",{{"ip",(T/7200000)&1?"192.168.1.77":""},{"gw","192.168.1.1"},{"mask",""},{"dns",""}},"admin1234"); saves++; }
+        if(T%7200000==17){ httpReq("/api/config",{{"json","1"},{"ip_mode",(T/7200000)&1?"fix":"dhcp"},{"ip","192.168.1.77"},{"gw","192.168.1.1"}},"admin1234"); saves++; }
         if(T%5400000==19){ routerUp=false; drops++; }
         if(T%5400000==19+120000){ routerUp=true; }
         if(T%900000==23){ esp_mqtt_event_t ev={}; mqttHandler(nullptr,nullptr,MQTT_EVENT_DISCONNECTED,&ev); }
@@ -513,6 +513,62 @@ int main(int argc,char**argv){
       argv[2], hours, rr, X.viol, X.ons, X.rl2s, X.presses, X.longPresses, X.trgToggles, X.drops, (unsigned long)st.faults, (unsigned long)st.mainsLoss, X.faultBlinks, X.fastOffs, nvs/hours);
     printf("  hangszorok BE %ld, DC tuske %ld, valodi DC %ld, DC-hiba %ld, tap tuske %ld, valodi tapkieses %ld, tap-hiba %ld, mentett hiba %ld\n", X.spkOns, X.dcGlitches, X.dcEvents, X.dcFaults, X.railGlitch, X.railEvents, X.railFaults, X.sevBlocks);
     return X.viol?1:0; }
+  if(sc==74){   // beallitasok mentese (weboldal es app kozos szabalya): ures mezo = marad; open / mqtt_off / ip_mode
+    quiet=!getenv("LOUD"); pins[PIN_BTN]=HIGH; int fails=0;
+    auto ok=[&](bool c,const char*t){ printf("  %s %s\n", c?"OK  ":"HIBA", t); if(!c) fails++; };
+#if NET_ENABLED
+    nvsStr={{"ssid","otthon"},{"pass","jelszo123"},{"mqttUri","mqtt://10.0.0.5:1883"},{"mqttUser","ha"},{"mqttPass","mq-titok"},{"webPass","admin1234"},
+            {"ip","192.168.1.50"},{"gw","192.168.1.1"},{"mask",""},{"dns",""}};
+    rr=ESP_RST_EXT; setTrig(false); setup(); netInit();
+    scen=[]{ static unsigned long lp=0; if(T-lp>=10){lp=T; netPoll();} };
+    auto runTo=[&](unsigned long t){ while(T<t) loop(); };
+    auto js=[&](std::map<std::string,std::string> a, const char*pw="admin1234"){ a["json"]="1"; httpReq("/api/config",a,pw); runTo(T+3000); };
+    runTo(6000);
+    js({{"ssid",""},{"pass",""},{"mqtt_uri",""},{"mqtt_user",""},{"mqtt_pass",""},{"web_pass",""}});
+    ok(lastCode==200 && lastBody.find("\"changed\":false")!=std::string::npos && nvsStr["ssid"]=="otthon" && nvsStr["mqttUri"]=="mqtt://10.0.0.5:1883" && nvsStr["mqttPass"]=="mq-titok" && std::string(ncfg.ip)=="192.168.1.50", "minden mezo ures: semmi nem valtozik (JSON: changed false)");
+    js({{"ssid","masik"}});
+    ok(nvsStr["ssid"]=="masik" && nvsStr["pass"]=="jelszo123" && lastBody.find("\"wifi\":true")!=std::string::npos, "csak SSID: a WiFi jelszo marad");
+    js({{"pass","rovid"}});
+    ok(nvsStr["pass"]=="jelszo123" && lastBody.find("8–63")!=std::string::npos, "7 karakternel rovidebb WiFi jelszo: elutasitva, marad");
+    js({{"open","1"},{"pass","ezt-figyelmen-kivul"}});
+    ok(nvsStr["pass"]=="" && nvsStr["ssid"]=="masik", "Nyilt WiFi: a jelszo torolve");
+    js({{"pass","uj-wifi-jelszo"}});
+    ok(nvsStr["pass"]=="uj-wifi-jelszo", "uj WiFi jelszo mentve");
+    js({{"mqtt_user","masfelh"}});
+    ok(nvsStr["mqttUser"]=="masfelh" && nvsStr["mqttUri"]=="mqtt://10.0.0.5:1883" && nvsStr["mqttPass"]=="mq-titok" && lastBody.find("\"wifi\":false")!=std::string::npos && lastBody.find("\"mqtt\":true")!=std::string::npos, "csak MQTT felhasznalo: a cim / jelszo marad, a WiFi nem bont");
+    js({{"mqtt_off","1"},{"mqtt_uri","mqtt://x"}});
+    ok(nvsStr["mqttUri"]=="" && nvsStr["mqttUser"]=="" && nvsStr["mqttPass"]=="", "MQTT kikapcsolasa: cim, felhasznalo, jelszo torolve");
+    js({{"ip_mode","fix"},{"dns","1.1.1.1"}});
+    ok(std::string(ncfg.ip)=="192.168.1.50" && std::string(ncfg.dns)=="1.1.1.1" && std::string(ncfg.gw)=="192.168.1.1", "fix IP, csak DNS megadva: az IP / atjaro marad");
+    js({{"ip_mode","fix"},{"ip","192.168.1.60"},{"gw","10.0.0.1"}});
+    ok(std::string(ncfg.ip)=="192.168.1.50" && lastBody.find("\"ok\":false")!=std::string::npos && lastBody.find("nem változott")!=std::string::npos, "hibas fix IP (mas alhalozat): elutasitva, a regi IP marad");
+    js({{"ip_mode","dhcp"}});
+    ok(ncfg.ip[0]==0 && std::string(ncfg.gw)=="192.168.1.1" && lastBody.find("\"ip_mode\":\"dhcp\"")!=std::string::npos, "DHCP: a fix IP torolve, az atjaro megorizve");
+    js({{"ip_mode","fix"},{"ip","192.168.1.70"}});
+    ok(std::string(ncfg.ip)=="192.168.1.70" && std::string(ncfg.gw)=="192.168.1.1", "vissza fix IP-re: csak az IP-t kell megadni");
+    js({{"web_pass","rovid"}});
+    ok(nvsStr["webPass"]=="admin1234" && lastBody.find("túl rövid")!=std::string::npos, "rovid weboldal-jelszo: elutasitva");
+    js({{"web_pass","ujjelszo99"}});
+    ok(nvsStr["webPass"]=="ujjelszo99" && lastBody.find("\"web_pass\":true")!=std::string::npos, "uj weboldal-jelszo");
+    js({{"ssid","x"}}); ok(lastCode==401, "regi jelszoval: 401");
+    js({{"ssid",""}},"ujjelszo99"); ok(lastCode==200, "uj jelszoval: rendben");
+    httpReq("/api/config",{{"ssid","web-halo"}},"ujjelszo99"); runTo(T+3000);
+    ok(lastCode==200 && lastBody.find("<!DOCTYPE html>")==0 && nvsStr["ssid"]=="web-halo" && nvsStr["pass"]=="uj-wifi-jelszo", "weboldal (HTML valasz): ugyanaz a szabaly");
+    httpReq("/api/config",{{"ssid","y"}},"rossz-jelszo"); ok(lastCode==303, "weboldal jelszo nelkul: a belepo oldalra iranyit");
+    httpReq("/",{},"ujjelszo99","",HTTP_GET);
+    ok(lastBody.find("name=\"open\"")!=std::string::npos && lastBody.find("name=\"mqtt_off\"")!=std::string::npos && lastBody.find("name=\"ip_mode\"")!=std::string::npos, "weboldal: Nyilt WiFi, MQTT kikapcsolasa, IP-mod mezok");
+#else
+    ok(true, "Home Assistant nelkul nincs halozati beallitas");
+#endif
+#if NET_ENABLED
+    { nvsStr.clear(); netCfgLoad(); httpReq("/api/config",{{"json","1"},{"mqtt_uri","mqtt://10.1.1.1"}},AP_PASS); runTo(T+3000);
+      ok(nvsStr.count("mqttUri") && !nvsStr.count("ssid") && !nvsStr.count("pass") && !nvsStr.count("webPass") && !nvsStr.count("ip"),
+         "csak MQTT mentve: a secrets.h WiFi / jelszo / IP nem kerul az NVS-be (kesobb a secrets.h modositasa hat)");
+      httpReq("/api/config",{{"json","1"},{"ip_mode","fix"},{"ip","192.168.1.88"},{"gw","192.168.1.1"}},AP_PASS); runTo(T+3000);
+      ok(nvsStr["ip"]=="192.168.1.88" && !nvsStr.count("ssid"), "csak IP mentve: a WiFi tovabbra is a secrets.h-bol");
+      nvsStr.erase("mqttUri"); nvsStr["ssid"]="mentett"; netCfgLoad(); ok(std::string(ncfg.ssid)=="mentett" && std::string(ncfg.pass)==WIFI_PASS && std::string(ncfg.mqttUri)==MQTT_URI, "betoltes kulcsonkent: a mentett SSID, a tobbi a secrets.h-bol"); }
+#endif
+    printf("74: %s (%d hiba)\n", fails?"BUKOTT":"RENDBEN", fails); return fails; }
   if(sc==71){   // WiFi-s frissites a weboldalrol (HOME_ASSISTANT). argv[2]: W = weboldal (alap), R = frissites utani indulas, P = regi RTC-jelzo kulso resetnel
     quiet=!getenv("LOUD"); pins[PIN_BTN]=HIGH; int fails=0;
     auto ok=[&](bool c,const char*t){ printf("  %s %s\n", c?"OK  ":"HIBA", t); if(!c) fails++; };

@@ -12,7 +12,7 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
-struct NetCfg;   // előre: az Arduino IDE a függvény-prototípusokat a fájl elejére teszi (ipCfgDiffers, ipFromArgs)
+struct NetCfg;   // előre: az Arduino IDE a függvény-prototípusokat a fájl elejére teszi (ipCfgDiffers)
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -1281,7 +1281,7 @@ void holdButton(unsigned long now, bool changed) {   // áramszünet utáni vár
   "body{font-family:-apple-system,system-ui,sans-serif;max-width:560px;margin:auto;background:#f2f2f2;color:#222;\n" \
   "padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}\n" \
   "button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}\n" \
-  "@media (prefers-color-scheme:dark){body{background:#000;color:#eee}section{background:#1c1c1e!important}td{border-color:#333!important}input{background:#2c2c2e;color:#eee;border:1px solid #444}}\n"
+  "@media (prefers-color-scheme:dark){body{background:#000;color:#eee}section{background:#1c1c1e!important}td{border-color:#333!important}input,select{background:#2c2c2e;color:#eee;border:1px solid #444}}\n"
 #define PAGE_CSS "section{background:#fff;border-radius:8px;padding:12px;margin:10px 0}h1{font-size:1.3em}h2{font-size:1.05em;margin:0 0 8px}" \
   "table{width:100%;border-collapse:collapse}td{padding:4px 0;border-bottom:1px solid #eee;vertical-align:top}td+td{text-align:right}" \
   "button,.btn{padding:14px 16px;border:0;border-radius:10px;font-size:1.05em;color:#fff;background:#455a64;width:100%}" \
@@ -1449,7 +1449,8 @@ void requestReconfig(bool wifiChanged, bool mqttChanged) {
   reconfAt = millis();
 }
 
-bool ipCfgDiffers(const NetCfg &x, const NetCfg &y) {
+bool ipCfgDiffers(const NetCfg &x, const NetCfg &y) {   // DHCP mellett a megőrzött átjáró / maszk / DNS nem számít
+  if (!x.ip[0] && !y.ip[0]) return false;
   return strcmp(x.ip, y.ip) || strcmp(x.gw, y.gw) || strcmp(x.mask, y.mask) || strcmp(x.dns, y.dns);
 }
 unsigned long netLastState = 0, staLastOk = 0, staLastBegin = 0, apIdleSince = 0, mqttLastTry = 0, apLastTry = 0;
@@ -1556,35 +1557,26 @@ void netCfgLoad() {
   webToken[0] = 0;
   if (!netPrefs.begin("net", true)) return;   // nincs mentett beállítás
   if (netPrefs.isKey("token")) netPrefs.getString("token", webToken, sizeof webToken);
-  if (netPrefs.isKey("ssid")) {
-    netPrefs.getString("ssid", ncfg.ssid, sizeof ncfg.ssid);
-    netPrefs.getString("pass", ncfg.pass, sizeof ncfg.pass);
-    netPrefs.getString("mqttUri", ncfg.mqttUri, sizeof ncfg.mqttUri);
-    netPrefs.getString("mqttUser", ncfg.mqttUser, sizeof ncfg.mqttUser);
-    netPrefs.getString("mqttPass", ncfg.mqttPass, sizeof ncfg.mqttPass);
-    netPrefs.getString("webPass", ncfg.webPass, sizeof ncfg.webPass);
-  }
-  if (netPrefs.isKey("ip")) {   // a fix IP külön is menthető (iOS-app)
-    netPrefs.getString("ip", ncfg.ip, sizeof ncfg.ip);
-    netPrefs.getString("gw", ncfg.gw, sizeof ncfg.gw);
-    netPrefs.getString("mask", ncfg.mask, sizeof ncfg.mask);
-    netPrefs.getString("dns", ncfg.dns, sizeof ncfg.dns);
-  }
+  // kulcsonként: csak a weboldalon / appban ténylegesen mentett érték írja felül a secrets.h-t
+  struct { const char *key; char *dst; size_t len; } keys[] = {
+    {"ssid", ncfg.ssid, sizeof ncfg.ssid}, {"pass", ncfg.pass, sizeof ncfg.pass}, {"mqttUri", ncfg.mqttUri, sizeof ncfg.mqttUri},
+    {"mqttUser", ncfg.mqttUser, sizeof ncfg.mqttUser}, {"mqttPass", ncfg.mqttPass, sizeof ncfg.mqttPass},
+    {"webPass", ncfg.webPass, sizeof ncfg.webPass}, {"ip", ncfg.ip, sizeof ncfg.ip}, {"gw", ncfg.gw, sizeof ncfg.gw},
+    {"mask", ncfg.mask, sizeof ncfg.mask}, {"dns", ncfg.dns, sizeof ncfg.dns}};
+  for (auto &k : keys)
+    if (netPrefs.isKey(k.key)) netPrefs.getString(k.key, k.dst, k.len);
   netPrefs.end();
 }
 
-bool netCfgSave() {
+// csak a megváltozott csoport kerül az NVS-be (a többi marad a secrets.h-ból / a korábbi mentésből)
+bool netCfgSave(bool wifi, bool mqtt, bool web, bool ip) {
   if (!netPrefs.begin("net", false)) return false;
-  bool ok = netPrefs.putString("ssid", ncfg.ssid) == strlen(ncfg.ssid);
-  ok &= netPrefs.putString("pass", ncfg.pass) == strlen(ncfg.pass);
-  ok &= netPrefs.putString("mqttUri", ncfg.mqttUri) == strlen(ncfg.mqttUri);
-  ok &= netPrefs.putString("mqttUser", ncfg.mqttUser) == strlen(ncfg.mqttUser);
-  ok &= netPrefs.putString("mqttPass", ncfg.mqttPass) == strlen(ncfg.mqttPass);
-  ok &= netPrefs.putString("webPass", ncfg.webPass) == strlen(ncfg.webPass);
-  ok &= netPrefs.putString("ip", ncfg.ip) == strlen(ncfg.ip);
-  ok &= netPrefs.putString("gw", ncfg.gw) == strlen(ncfg.gw);
-  ok &= netPrefs.putString("mask", ncfg.mask) == strlen(ncfg.mask);
-  ok &= netPrefs.putString("dns", ncfg.dns) == strlen(ncfg.dns);
+  bool ok = true;
+  auto put = [&](const char *k, const char *v) { ok &= netPrefs.putString(k, v) == strlen(v); };
+  if (wifi) { put("ssid", ncfg.ssid); put("pass", ncfg.pass); }
+  if (mqtt) { put("mqttUri", ncfg.mqttUri); put("mqttUser", ncfg.mqttUser); put("mqttPass", ncfg.mqttPass); }
+  if (web) put("webPass", ncfg.webPass);
+  if (ip) { put("ip", ncfg.ip); put("gw", ncfg.gw); put("mask", ncfg.mask); put("dns", ncfg.dns); }
   netPrefs.end();
   return ok;
 }
@@ -1865,6 +1857,7 @@ const char PAGE[] = PAGE_HEAD "\n"
   ".on{background:#2e7d32}.off{background:#c62828}.warn{color:#c62828}\n"
   "label{display:block;margin-top:8px;font-size:.9em}input{width:100%;padding:7px;box-sizing:border-box;margin-top:2px}\n"
   ".dim{color:#888;font-size:.85em}input[type=file]{padding:7px 0}form button[type=submit]{width:100%}\n"
+  ".ck{display:flex;align-items:center;gap:8px}.ck input{width:auto;margin:0}select{width:100%;padding:7px;margin-top:2px;font-size:1em}\n"
   ".st{font-size:1.6em;font-weight:bold;margin:4px 0 10px}.st.on1{color:#2e7d32}summary{font-weight:bold;cursor:pointer}\n"
   "</style></head><body><h1>Erősítő bekapcsoló</h1>\n"
   "<section><div id=\"st\" class=\"st\">Betöltés…</div>\n"
@@ -1872,19 +1865,24 @@ const char PAGE[] = PAGE_HEAD "\n"
   "<button id=\"tb\" class=\"wide\" disabled onclick=\"post('/api/trigger','enabled='+(tr?0:1))\">Trigger figyelés</button><p id=\"pm\" class=\"warn\"></p></section>\n"
   "<section><h2>Állapot</h2><table id=\"t\"></table></section>\n"
   "<section><details><summary>Beállítások</summary><form method=\"post\" action=\"/api/config\">\n"
+  "<p class=\"dim\">Az üresen hagyott mező nem változik.</p>\n"
   "<label>WiFi hálózat neve<input name=\"ssid\" id=\"ssid\" maxlength=\"32\"></label>\n"
-  "<label>WiFi jelszó (üresen hagyva nem változik)<input name=\"pass\" type=\"password\" maxlength=\"64\"></label>\n"
-  "<label>MQTT cím (pl. mqtt://192.168.1.10:1883; üresen: nincs MQTT)<input name=\"mqtt_uri\" id=\"mu\" maxlength=\"95\"></label>\n"
+  "<label>WiFi jelszó<input name=\"pass\" type=\"password\" maxlength=\"63\" placeholder=\"üresen: nem változik\"></label>\n"
+  "<label class=\"ck\"><input type=\"checkbox\" name=\"open\" value=\"1\">Nyílt WiFi (jelszó nélkül)</label>\n"
+  "<label>MQTT cím (pl. mqtt://192.168.1.10:1883)<input name=\"mqtt_uri\" id=\"mu\" maxlength=\"95\"></label>\n"
   "<label>MQTT felhasználó<input name=\"mqtt_user\" id=\"mus\" maxlength=\"32\"></label>\n"
-  "<label>MQTT jelszó (üresen hagyva nem változik)<input name=\"mqtt_pass\" type=\"password\" maxlength=\"64\"></label>\n"
-  "<label>Weboldal jelszó (legalább 8 karakter; üresen hagyva nem változik)<input name=\"web_pass\" type=\"password\" maxlength=\"32\"></label>\n"
-  "<label>Fix IP-cím (üresen: DHCP, a router adja)<input name=\"ip\" id=\"ip\" maxlength=\"15\" inputmode=\"decimal\" placeholder=\"pl. 192.168.1.50\"></label>\n"
+  "<label>MQTT jelszó<input name=\"mqtt_pass\" type=\"password\" maxlength=\"64\" placeholder=\"üresen: nem változik\"></label>\n"
+  "<label class=\"ck\"><input type=\"checkbox\" name=\"mqtt_off\" value=\"1\">MQTT kikapcsolása (cím, felhasználó, jelszó törlése)</label>\n"
+  "<label>Weboldal jelszó (legalább 8 karakter)<input name=\"web_pass\" type=\"password\" maxlength=\"32\" placeholder=\"üresen: nem változik\"></label>\n"
+  "<label>IP-cím<select name=\"ip_mode\" id=\"im\"><option value=\"\">nem változik</option><option value=\"dhcp\">DHCP (a router adja)</option><option value=\"fix\">Fix IP</option></select></label>\n"
+  "<div id=\"fx\"><label>Fix IP-cím<input name=\"ip\" id=\"ip\" maxlength=\"15\" inputmode=\"decimal\" placeholder=\"pl. 192.168.1.50\"></label>\n"
   "<label>Átjáró (router címe)<input name=\"gw\" id=\"gw\" maxlength=\"15\" inputmode=\"decimal\" placeholder=\"pl. 192.168.1.1\"></label>\n"
-  "<label>Maszk (üresen: 255.255.255.0)<input name=\"mask\" id=\"mask\" maxlength=\"15\" inputmode=\"decimal\"></label>\n"
-  "<label>DNS (üresen: az átjáró)<input name=\"dns\" id=\"dns\" maxlength=\"15\" inputmode=\"decimal\"></label>\n"
+  "<label>Maszk<input name=\"mask\" id=\"mask\" maxlength=\"15\" inputmode=\"decimal\" placeholder=\"255.255.255.0\"></label>\n"
+  "<label>DNS<input name=\"dns\" id=\"dns\" maxlength=\"15\" inputmode=\"decimal\" placeholder=\"az átjáró\"></label></div>\n"
   "<button type=\"submit\">Mentés</button></form></details></section>\n"
   "<script>\n"
   "let tr=false,cf=false;const $=i=>document.getElementById(i);\n"
+  "const fx=()=>{$('fx').style.display=$('im').value=='fix'?'':'none';};$('im').onchange=fx;fx();\n"
   "const L={rl2:'NTC áthidalva (RL2)',latched:'Mentett súlyos hiba',temp:'Hűtőborda',spk:'Hangszórók',dc:'DC a kimeneten',rail_l:'Bal erősítő táp',rail_r:'Jobb erősítő táp',trigger:'Trigger jel',trig_enabled:'Trigger figyelés',hold:'Áramszünet utáni várakozás',\n"
   "fault:'Hiba',warning:'Figyelmeztetés',on_hours:'Üzemidő (óra)',on_count:'Bekapcsolások',relay_count:'Relé kapcsolások',\n"
   "mains_loss:'Hálózatkiesések',faults:'Hibák',opto_now:'Optó minta',opto_avg:'Optó átlag',wifi:'WiFi',ip:'IP-cím',ip_mode:'IP mód',ip_error:'IP-hiba',\n"
@@ -1896,7 +1894,7 @@ const char PAGE[] = PAGE_HEAD "\n"
   "if(!('power' in s)){off();return;}fails=0;tr=s.trig_enabled;$('tb').disabled=false;let h='';\n"
   "for(const k in L)if(k in s&&s[k]!=='')h+='<tr><td>'+L[k]+'</td><td'+(((k=='fault'||k=='warning'||k=='latched')&&s[k]!='nincs')||(k=='temp'&&s[k]=='ON')?' class=\"warn\"':'')+'>'+V(s[k],k)+(k=='temp'&&s.temp_cool_s>0?' (hűl: '+Math.ceil(s.temp_cool_s/60)+' perc)':'')+'</td></tr>';\n"
   "$('t').innerHTML=h;const st=$('st');st.textContent=s.power=='ON'?'Bekapcsolva':'Kikapcsolva';st.className='st'+(s.power=='ON'?' on1':'');$('tb').textContent='Trigger figyelés: '+(tr?'BE – kikapcsolás':'KI – bekapcsolás');\n"
-  "if(!cf&&'cfg_ssid' in s){cf=true;$('ssid').value=s.cfg_ssid;$('mu').value=s.cfg_mqtt_uri;$('mus').value=s.cfg_mqtt_user;$('ip').value=s.cfg_ip;$('gw').value=s.cfg_gw;$('mask').value=s.cfg_mask;$('dns').value=s.cfg_dns;}}catch(e){off();}}\n"
+  "if(!cf&&'cfg_ssid' in s){cf=true;$('ssid').value=s.cfg_ssid;$('mu').value=s.cfg_mqtt_uri;$('mus').value=s.cfg_mqtt_user;$('ip').value=s.cfg_ip;$('gw').value=s.cfg_gw;$('mask').value=s.cfg_mask;$('dns').value=s.cfg_dns;$('im').value=s.cfg_ip?'fix':'dhcp';fx();}}catch(e){off();}}\n"
   "const post=async(u,b)=>{try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:b});if(r.status==401){location='/login';return;}if(!r.ok){const m=document.getElementById('pm');m.textContent=await r.text();clearTimeout(m.t);m.t=setTimeout(()=>m.textContent='',8000);}}catch(e){off();}setTimeout(upd,300);}\n"
   "upd();setInterval(upd,2000);\n"
   "</script>"   // a JavaScriptben nincs "function név(){" alak: az Arduino IDE előfeldolgozója (ctags) C++-függvénynek nézné
@@ -2016,75 +2014,111 @@ void webTrigger() {   // csak egyértelmű kérésre változtat
   web.send(200, "text/plain", "OK");
 }
 
-// fix IP a kérés mezőiből (ip, gw, mask, dns): üres IP vagy hiba -> DHCP; nullptr = rendben, egyébként a hiba oka
-const char *ipFromArgs(NetCfg &n) {
-  uint32_t o[4];
-  String ip = web.arg("ip"), gw = web.arg("gw"), mask = web.arg("mask"), dnsIp = web.arg("dns");
-  ip.trim(); gw.trim(); mask.trim(); dnsIp.trim();
-  const char *err = ip.length() ? ipCheck(ip.c_str(), gw.c_str(), mask.c_str(), dnsIp.c_str(), o) : nullptr;
-  if (!ip.length() || err) {
-    n.ip[0] = n.gw[0] = n.mask[0] = n.dns[0] = 0;
-    return err;
-  }
-  char *dst[4] = {n.ip, n.gw, n.mask, n.dns};   // egységes alak (pl. 192.168.01.5 -> 192.168.1.5)
-  for (int i = 0; i < 4; i++)
-    snprintf(dst[i], sizeof n.ip, "%lu.%lu.%lu.%lu", (unsigned long)(o[i] >> 24), (unsigned long)((o[i] >> 16) & 0xFF),
-             (unsigned long)((o[i] >> 8) & 0xFF), (unsigned long)(o[i] & 0xFF));
-  if (!dnsIp.length()) n.dns[0] = 0;   // üres DNS: marad az átjáró (később is követi)
-  return nullptr;
-}
-
-void webNetIp() {   // iOS-app: fix IP vagy DHCP (JSON válasz); hibás beállításnál DHCP
-  if (!apiAuth()) return;
-  NetCfg n = ncfg;
-  const char *err = ipFromArgs(n);
-  bool wifiChanged = ipCfgDiffers(n, ncfg);
-  ncfg = n;
-  bool ok = netCfgSave();
-  requestReconfig(wifiChanged, false);
-  slogc("IP beallitas (app): %s%s%s\n", ncfg.ip[0] ? ncfg.ip : "DHCP", err ? ", hiba: " : "", err ? err : "");
-  char js[200];
-  snprintf(js, sizeof js, "{\"ok\":%s,\"mode\":\"%s\",\"ip\":\"%s\",\"error\":\"%s\"}", (ok && !err) ? "true" : "false",
-           ncfg.ip[0] ? "fix" : "dhcp", ncfg.ip, err ? err : (ok ? "" : "a mentés nem sikerült"));
-  web.send(200, "application/json; charset=utf-8", js);
-}
-
+// Beállítások mentése: közös a weboldalon (normál és AP mód) és az iOS-appban (json=1).
+// Üres mező = a meglévő érték marad. Törlés csak kifejezett jelöléssel: open=1 (nyílt WiFi, jelszó nélkül),
+// mqtt_off=1 (MQTT kikapcsolása: cím, felhasználó, jelszó törlése), ip_mode=dhcp (fix IP helyett DHCP).
+// ip_mode=fix: a megadott (vagy üresen hagyva a meglévő) IP / átjáró / maszk / DNS; hibás beállítás nem kerül mentésre.
 void webConfig() {   // mentés NVS-be, majd élő újracsatlakozás (nincs újraindítás: a relék nem engednek el)
-  if (!pageAuth()) return;
+  bool json = web.arg("json") == "1";
+  if (json ? !apiAuth() : !pageAuth()) return;
   NetCfg n = ncfg;
-  strlcpy(n.ssid, web.arg("ssid").c_str(), sizeof n.ssid);
-  strlcpy(n.mqttUri, web.arg("mqtt_uri").c_str(), sizeof n.mqttUri);
-  strlcpy(n.mqttUser, web.arg("mqtt_user").c_str(), sizeof n.mqttUser);
-  if (web.arg("pass").length()) strlcpy(n.pass, web.arg("pass").c_str(), sizeof n.pass);
-  if (web.arg("mqtt_pass").length()) strlcpy(n.mqttPass, web.arg("mqtt_pass").c_str(), sizeof n.mqttPass);
-  bool pwOk = web.arg("web_pass").length() == 0 || web.arg("web_pass").length() >= 8;
-  bool pwChanged = pwOk && web.arg("web_pass").length() && strcmp(web.arg("web_pass").c_str(), ncfg.webPass) != 0;
-  if (pwChanged) strlcpy(n.webPass, web.arg("web_pass").c_str(), sizeof n.webPass);
-  const char *ipError = ipFromArgs(n);
-  bool wifiChanged = strcmp(n.ssid, ncfg.ssid) || strcmp(n.pass, ncfg.pass) || ipCfgDiffers(n, ncfg);
-  bool mqttChanged = strcmp(n.mqttUri, ncfg.mqttUri) || strcmp(n.mqttUser, ncfg.mqttUser) || strcmp(n.mqttPass, ncfg.mqttPass);
-  ncfg = n;
-  bool ok = netCfgSave();
-  if (pwChanged) {   // jelszócsere: a többi bejelentkezés érvénytelen, ez a böngésző új sütit kap
-    tokenNew();
-    setAuthCookie();
+  char msg[420] = "";
+  auto note = [&](const char *t) { if (msg[0]) strlcat(msg, " ", sizeof msg); strlcat(msg, t, sizeof msg); };
+  String v;
+  // WiFi
+  if ((v = web.arg("ssid")).length()) { strlcpy(n.ssid, v.c_str(), sizeof n.ssid); utf8Trim(n.ssid); }
+  if (web.arg("open") == "1") {
+    n.pass[0] = 0;
+  } else if ((v = web.arg("pass")).length()) {
+    if (v.length() >= 8 && v.length() <= 63) strlcpy(n.pass, v.c_str(), sizeof n.pass);
+    else note("A WiFi jelszó 8–63 karakter legyen (jelszó nélküli hálózathoz: Nyílt WiFi), nem változott.");
   }
-  requestReconfig(wifiChanged, mqttChanged);
-  slogc("Halozati beallitasok %s (weboldal): WiFi \"%s\", MQTT \"%s\", IP %s\n", ok ? "mentve" : "NEM mentve", ncfg.ssid,
-        ncfg.mqttUri, ncfg.ip[0] ? ncfg.ip : "DHCP");
+  // MQTT
+  if (web.arg("mqtt_off") == "1") {
+    n.mqttUri[0] = n.mqttUser[0] = n.mqttPass[0] = 0;
+  } else {
+    v = web.arg("mqtt_uri");
+    v.trim();
+    if (v.length()) strlcpy(n.mqttUri, v.c_str(), sizeof n.mqttUri);
+    if ((v = web.arg("mqtt_user")).length()) strlcpy(n.mqttUser, v.c_str(), sizeof n.mqttUser);
+    if ((v = web.arg("mqtt_pass")).length()) strlcpy(n.mqttPass, v.c_str(), sizeof n.mqttPass);
+  }
+  // weboldal (és app) jelszó
+  bool pwChanged = false;
+  if ((v = web.arg("web_pass")).length()) {
+    if (v.length() < 8) note("A weboldal jelszó túl rövid (legalább 8 karakter), nem változott.");
+    else if (strcmp(v.c_str(), ncfg.webPass) != 0) { strlcpy(n.webPass, v.c_str(), sizeof n.webPass); pwChanged = true; }
+  }
+  // IP-cím
+  String mode = web.arg("ip_mode");
+  const char *ipError = nullptr;
+  if (mode == "dhcp") {
+    n.ip[0] = 0;   // az átjáró / maszk / DNS megmarad egy későbbi fix IP-hez
+  } else if (mode == "fix") {
+    char f[4][16];
+    const char *keys[4] = {"ip", "gw", "mask", "dns"};
+    const char *cur[4] = {n.ip, n.gw, n.mask, n.dns};
+    for (int i = 0; i < 4; i++) {
+      v = web.arg(keys[i]);
+      v.trim();
+      strlcpy(f[i], v.length() ? v.c_str() : cur[i], sizeof f[i]);
+    }
+    uint32_t o[4];
+    ipError = f[0][0] ? ipCheck(f[0], f[1], f[2], f[3], o) : "nincs megadva IP-cím";
+    if (!ipError) {
+      char *dst[4] = {n.ip, n.gw, n.mask, n.dns};   // egységes alak (pl. 192.168.01.5 -> 192.168.1.5)
+      for (int i = 0; i < 4; i++)
+        snprintf(dst[i], sizeof n.ip, "%lu.%lu.%lu.%lu", (unsigned long)(o[i] >> 24), (unsigned long)((o[i] >> 16) & 0xFF),
+                 (unsigned long)((o[i] >> 8) & 0xFF), (unsigned long)(o[i] & 0xFF));
+      if (!f[2][0]) n.mask[0] = 0;   // üres maszk: 255.255.255.0 (alapérték)
+      if (!f[3][0]) n.dns[0] = 0;    // üres DNS: az átjáró (később is követi)
+    } else {
+      char t[120];
+      snprintf(t, sizeof t, "Hibás fix IP-beállítás (%s): az IP-beállítás nem változott.", ipError);
+      note(t);
+    }
+  }
+  bool ssidPassChanged = strcmp(n.ssid, ncfg.ssid) || strcmp(n.pass, ncfg.pass);
+  bool ipChanged = ipCfgDiffers(n, ncfg) || strcmp(n.ip, ncfg.ip) || strcmp(n.gw, ncfg.gw) || strcmp(n.mask, ncfg.mask) || strcmp(n.dns, ncfg.dns);
+  bool wifiChanged = ssidPassChanged || ipCfgDiffers(n, ncfg);
+  bool mqttChanged = strcmp(n.mqttUri, ncfg.mqttUri) || strcmp(n.mqttUser, ncfg.mqttUser) || strcmp(n.mqttPass, ncfg.mqttPass);
+  bool changed = ssidPassChanged || ipChanged || mqttChanged || pwChanged;
+  bool ok = true;
+  if (changed) {
+    ncfg = n;
+    ok = netCfgSave(ssidPassChanged, mqttChanged, pwChanged, ipChanged);
+    if (pwChanged) {   // jelszócsere: a többi bejelentkezés érvénytelen, ez a böngésző új sütit kap
+      tokenNew();
+      setAuthCookie();
+    }
+    requestReconfig(wifiChanged, mqttChanged);
+  }
+  slogc("Halozati beallitasok %s (%s): WiFi \"%s\", MQTT \"%s\", IP %s\n", !changed ? "valtozatlan" : ok ? "mentve" : "NEM mentve",
+        json ? "app" : "weboldal", ncfg.ssid, ncfg.mqttUri, ncfg.ip[0] ? ncfg.ip : "DHCP");
+  const char *head = !ok ? "HIBA: a mentés nem sikerült." : !changed ? "Nem változott semmi." :
+                     wifiChanged ? "Mentve. A WiFi újracsatlakozik…" : "Mentve.";
+  if (json) {
+    char m[sizeof msg + 80], ms[sizeof m + 40];
+    snprintf(m, sizeof m, "%s%s%s", head, msg[0] ? " " : "", msg);
+    jsonEsc(ms, sizeof ms, m);
+    char js[sizeof ms + 200];
+    snprintf(js, sizeof js, "{\"ok\":%s,\"changed\":%s,\"wifi\":%s,\"mqtt\":%s,\"web_pass\":%s,\"ip_mode\":\"%s\",\"ip\":\"%s\",\"msg\":\"%s\"}",
+             ok && !msg[0] ? "true" : "false", changed ? "true" : "false", wifiChanged ? "true" : "false",
+             mqttChanged ? "true" : "false", pwChanged ? "true" : "false", ncfg.ip[0] ? "fix" : "dhcp", ncfg.ip, ms);
+    web.send(200, "application/json; charset=utf-8", js);
+    return;
+  }
   char back[48], ipMsg[160];
   if (ncfg.ip[0]) snprintf(back, sizeof back, "http://%s/", ncfg.ip);   // fix IP: az új címre irányít
   else strlcpy(back, "/", sizeof back);
-  if (ipError) snprintf(ipMsg, sizeof ipMsg, "<p>Hibás fix IP-beállítás (%s): DHCP-t használ.</p>", ipError);
-  else if (ncfg.ip[0]) snprintf(ipMsg, sizeof ipMsg, "<p>Fix IP: <a href=\"%s\">%s</a></p>", back, ncfg.ip);
+  if (ncfg.ip[0]) snprintf(ipMsg, sizeof ipMsg, "<p>Fix IP: <a href=\"%s\">%s</a></p>", back, ncfg.ip);
   else strlcpy(ipMsg, "<p>IP-cím: DHCP (a router adja; elérhető: http://" NET_ID ".local)</p>", sizeof ipMsg);
-  char html[900];
+  static char html[1400];
   snprintf(html, sizeof html,
            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-           "<meta http-equiv=\"refresh\" content=\"10;url=%s\"></head>"
-           "<body style=\"font-family:sans-serif;padding:16px\"><p>%s</p>%s%s<p><a href=\"%s\">Vissza</a></p></body></html>",
-           back, !ok ? "HIBA: a mentés nem sikerült." : (wifiChanged ? "Mentve. Újracsatlakozás…" : "Mentve."), ipMsg,
-           pwOk ? "" : "<p>A weboldal jelszó túl rövid (legalább 8 karakter), nem változott.</p>", back);
+           "<meta http-equiv=\"refresh\" content=\"%d;url=%s\"></head>"
+           "<body style=\"font-family:-apple-system,system-ui,sans-serif;padding:16px\"><p>%s</p>%s%s%s%s<p><a href=\"%s\">Vissza</a></p></body></html>",
+           msg[0] ? 20 : 10, back, head, ipMsg, msg[0] ? "<p style=\"color:#c62828\">" : "", msg, msg[0] ? "</p>" : "", back);
   web.send(200, "text/html; charset=utf-8", html);
 }
 
@@ -2403,7 +2437,6 @@ void netInit() {   // beállítások betöltése, WiFi indítása, weboldal útv
   web.on("/api/power", HTTP_POST, webPower);
   web.on("/api/trigger", HTTP_POST, webTrigger);
   web.on("/api/config", HTTP_POST, webConfig);
-  web.on("/api/netip", HTTP_POST, webNetIp);
 #if OTA_ENABLED
   web.on("/update", HTTP_POST, [] { otaReply(web, "/"); },
          [] { otaUploadChunk(web, cookieOk() || web.authenticate("admin", ncfg.webPass)); });

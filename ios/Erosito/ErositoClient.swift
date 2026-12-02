@@ -31,6 +31,9 @@ struct AmpStatus: Decodable, Sendable {
     var board: String?
     var ipMode: String?
     var ipError: String?
+    var cfgSsid: String?
+    var cfgMqttUri: String?
+    var cfgMqttUser: String?
     var cfgIp: String?
     var cfgGw: String?
     var cfgMask: String?
@@ -198,28 +201,42 @@ final class ErositoClient {
         await send("/api/trigger", body: enabled ? "enabled=1" : "enabled=0")
     }
 
-    /// Az erősítő IP-címe: fix (ip + átjáró, maszk és DNS opcionális) vagy üres IP-vel DHCP.
-    /// Hibás beállításnál az ESP DHCP-t használ. Siker esetén az app az új címre vált.
-    func setNetworkIP(ip: String, gateway: String, mask: String, dns: String) async -> String {
-        var form = URLComponents()
-        form.queryItems = [URLQueryItem(name: "ip", value: ip), URLQueryItem(name: "gw", value: gateway),
-                           URLQueryItem(name: "mask", value: mask), URLQueryItem(name: "dns", value: dns)]
+    /// Az erősítő beállításai (WiFi, MQTT, weboldal-jelszó, IP): ugyanaz a mentés, mint a weboldalon (/api/config).
+    /// Az üresen hagyott mező nem változik. Siker esetén az app az új jelszót / fix IP-t használja.
+    func saveConfig(_ fields: [(String, String)], newWebPass: String?) async -> (ok: Bool, message: String) {
+        let body = (fields + [("json", "1")]).map { "\($0.0)=\(Self.formEncode($0.1))" }.joined(separator: "&")
         busy = true
         defer { busy = false }
         do {
-            let data = try await request("/api/netip", body: form.percentEncodedQuery ?? "")
-            struct Reply: Decodable { let ok: Bool; let mode: String; let ip: String; let error: String }
-            let reply = try JSONDecoder().decode(Reply.self, from: data)
-            quietUntil = Date().addingTimeInterval(15)   // az ESP ~1,5 s múlva bont, majd újracsatlakozik
-            if reply.mode == "fix", !reply.ip.isEmpty {
-                configure(host: reply.ip, password: password)
-                return "Mentve: fix IP \(reply.ip). Az app erre a címre váltott."
+            let data = try await request("/api/config", body: body)
+            struct Reply: Decodable {
+                let ok: Bool; let changed: Bool; let wifi: Bool; let webPass: Bool; let ipMode: String; let ip: String; let msg: String
+                enum CodingKeys: String, CodingKey { case ok, changed, wifi, webPass = "web_pass", ipMode = "ip_mode", ip, msg }
             }
-            if !reply.error.isEmpty { return "Hibás beállítás (\(reply.error)): az erősítő DHCP-t használ. Keresd meg újra." }
-            return "Mentve: DHCP. Az új címet a keresés találja meg."
+            let reply = try JSONDecoder().decode(Reply.self, from: data)
+            var newHost = host
+            if reply.ipMode == "fix", !reply.ip.isEmpty, reply.ip != host { newHost = reply.ip }
+            let switched = newHost != host
+            if reply.wifi { quietUntil = Date().addingTimeInterval(15) }   // az ESP ~1,5 s múlva bont, majd újracsatlakozik
+            if reply.webPass, let newWebPass {
+                configure(host: newHost, password: newWebPass)
+            } else if switched {
+                configure(host: newHost, password: password)
+            }
+            var text = reply.msg
+            if switched { text += " Az app az új címre vált: \(newHost)." }
+            if reply.wifi && reply.ipMode == "dhcp" { text += " Ha más hálózatra került, keresd meg újra." }
+            return (reply.ok, text)
         } catch {
-            return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            return (false, (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
+    }
+
+    /// x-www-form-urlencoded érték: csak betű, szám és -._~ marad, minden más (& = + szóköz, ékezet) kódolva
+    nonisolated static func formEncode(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics.intersection(CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
+        allowed.insert(charactersIn: "-._~")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 
     private func send(_ path: String, body: String) async {
