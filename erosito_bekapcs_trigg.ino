@@ -1589,6 +1589,16 @@ bool netCfgSave() {
   return ok;
 }
 
+bool netIpSave() {   // csak a fix IP (iOS-app): a WiFi / MQTT / jelszó nem kerül az NVS-be, a secrets.h értéke érvényes marad
+  if (!netPrefs.begin("net", false)) return false;
+  bool ok = netPrefs.putString("ip", ncfg.ip) == strlen(ncfg.ip);
+  ok &= netPrefs.putString("gw", ncfg.gw) == strlen(ncfg.gw);
+  ok &= netPrefs.putString("mask", ncfg.mask) == strlen(ncfg.mask);
+  ok &= netPrefs.putString("dns", ncfg.dns) == strlen(ncfg.dns);
+  netPrefs.end();
+  return ok;
+}
+
 void tokenNew() {   // új bejelentkezési süti: a régiek érvénytelenek (a WiFi indulása után: valódi véletlenszám)
   snprintf(webToken, sizeof webToken, "%08lx%08lx%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random(),
            (unsigned long)esp_random(), (unsigned long)esp_random());
@@ -2040,7 +2050,7 @@ void webNetIp() {   // iOS-app: fix IP vagy DHCP (JSON válasz); hibás beállí
   const char *err = ipFromArgs(n);
   bool wifiChanged = ipCfgDiffers(n, ncfg);
   ncfg = n;
-  bool ok = netCfgSave();
+  bool ok = netIpSave();
   requestReconfig(wifiChanged, false);
   slogc("IP beallitas (app): %s%s%s\n", ncfg.ip[0] ? ncfg.ip : "DHCP", err ? ", hiba: " : "", err ? err : "");
   char js[200];

@@ -320,7 +320,8 @@ Normál üzemben az ESP IP-címén vagy a `http://erosito.local` címen érhető
 - **Firmware frissítése** (`WIFI_OTA`): lásd „Firmware-frissítés WiFi-n”.
 - **Vezérlés:** Bekapcsolás / Kikapcsolás (ugyanazok a szabályok, mint a gombnál), Trigger figyelés be / ki (mentve, mint a két rövid gombnyomás).
 - **Beállítások:** WiFi név és jelszó, MQTT cím, felhasználó és jelszó, weboldal jelszó. Az üresen hagyott jelszómezők nem változnak; üres MQTT cím = nincs MQTT.
-- **Elfelejtett jelszó:** a soros `W` parancs törli a mentett hálózati beállításokat (vissza a `secrets.h` / AP módhoz).
+- **Elfelejtett jelszó:** a gomb 5–8 s-os nyomása (a LED gyors villogásakor elengedve) vagy a soros `W` parancs törli a mentett hálózati beállításokat (vissza a `secrets.h` / AP módhoz; a weboldal jelszava ismét `AP_PASS`).
+- **Hol tárolódik:** a weboldalon mentett WiFi / MQTT / weboldal-jelszó az ESP flash-memóriájában (NVS), egy csomagban; az iOS-appban mentett fix IP külön. A mentett érték felülírja a `secrets.h`-t, és megmarad áramszünet, újraindítás és új firmware feltöltése után is; a `secrets.h` későbbi módosítása addig nem hat, amíg a mentett beállítást nem törlöd.
 
 - **Bejelentkezés:** a weboldal belépő oldalt ad (jelszó), utána egy tartós süti 1 évig megjegyzi; áramszünet után is érvényes. Jelszócserekor a többi bejelentkezés érvénytelen lesz. Az iOS-app és más kliensek Basic jelszóval (felhasználó: `admin`) is elérik az `/api/...` címeket.
 - **iPhone-on appként (Mac nélkül):** Safariban nyisd meg a `http://erosito.local` címet, lépj be, majd Megosztás → **Főképernyőhöz adás**. Saját ikonnal, teljes képernyőn indul, a belépést megjegyzi.
