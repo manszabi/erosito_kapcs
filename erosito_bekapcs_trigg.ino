@@ -1,7 +1,7 @@
 // XIAO ESP32-C3 / ESP32-S3 erősítő-bekapcsoló: gomb + 12 V trigger, RL1 (NTC lágyindítás) majd RL2 (NTC áthidalás), hálózatfigyelés, hibakezelés, weboldal, Home Assistant
 
 #define HOME_ASSISTANT true   // false: a WiFi, a weboldal és az MQTT be sem fordul
-#define AMP_PROTECTION true   // true: hangszóróvédő (DC-érzékelő, hangszórórelé), erősítő-tápfigyelés, hűtőborda-hőkapcsoló,
+#define AMP_PROTECTION false   // true: hangszóróvédő (DC-érzékelő, hangszórórelé), erősítő-tápfigyelés, hűtőborda-hőkapcsoló,
                               //       új lábkiosztás (gomb: D9); false: ezek nélkül, a régi lábkiosztással (gomb: D2)
 #define WIFI_OTA       true   // frissítés WiFi-n (.bin feltöltés, csak kikapcsolt erősítőnél): HOME_ASSISTANT true -> a weboldalról
                               //       (IP-cím); HOME_ASSISTANT false -> csak a szerviz-AP módban (5-8 s gombnyomás)
