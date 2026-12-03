@@ -8,7 +8,7 @@
 #define EVENT_LOG      true   // eseménynapló: csak HOME_ASSISTANT false mellett, a szerviz-AP weboldalán (HA-val ott a napló)
 #define TEMP_SWITCH_NC true   // hűtőborda-hőkapcsoló (AMP_PROTECTION): true = normálisan ZÁRT (TOMIC AM03-80), sorba kötve,
                               //       melegen / szakadt vezetéknél HIGH; false = normálisan NYITOTT, párhuzamosan, melegen LOW
-#define FW_VERSION "2026.11.30"
+#define FW_VERSION "2026.12.02"
 
 #include <Arduino.h>
 #include <Preferences.h>
