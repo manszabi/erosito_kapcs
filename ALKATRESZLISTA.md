@@ -74,6 +74,7 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
                                    D
                     Q_b IRLU024N G ───────────┬── (4) DC-JEL ──► ESP D0 (47k felhúzó a 3V3-ra, 100 nF a GND-re)
                                    S          ├─[1M]── GND
+                                   │          ├─[10 nF]── GND   (opcionális)
                                    │          └── H11AA4X (bal, jobb) 5. láb (kollektor)
   GND (2) ─────────────────────────┴───────────── H11AA4X (bal, jobb) 4. láb (emitter)
 
@@ -92,6 +93,7 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 | 1 | Kapuellenállás | 100 Ω | | Q_a kapuja és a csatlakozó 3. lába között |
 | 1 | Kapu-lehúzó | 100 kΩ | | Q_a kapu → GND: szakadt vezérlésnél KI |
 | 1 | Kapu-lehúzó | 1 MΩ | | Q_b kapu → GND: szakadt DC-jelnél KI; a 47k felhúzóval ~3,15 V (a C3 indulásához HIGH) |
+| 1 | Kondenzátor (opcionális) | 10 nF kerámia | | Q_b kapu → GND: a kábel relés panel felőli végén is szűri a zavartüskéket; a hardveres leválasztást csak néhány µs-mal lassítja |
 | 2 | Optocsatoló | H11AA4X | [hestore](https://www.hestore.hu/prod_10052412.html) | csatornánként egy; kimenetek közösítve; **bázis (6. láb) szabadon** |
 | 2 | Soros ellenállás | 10 kΩ, 0,6 W | | erősítő kimenet → optó LED; 36 V-os hibánál 0,13 W |
 | 4 | Kondenzátor | 220 µF / 25 V elkó | | csatornánként 2 db szembekötve (≈ 110 µF bipoláris), a LED-párral párhuzamosan; τ ≈ 1,1 s |
@@ -237,7 +239,7 @@ A relés panelen van (lásd **3a**); az ESP-panelen csak a D0 47 kΩ-os felhúz�
 | 47 kΩ | 3 (D0, D2, D6) + 4 (e-fuse gate, 0,6 W) |
 | 1 MΩ | 6 (optó bázisok) + 1 (Q_b kapu-lehúzó) |
 | 100 nF ker. | ~9 (D0, D2, D6, D8, D9, W04M, ESP-puffer, XIAO) + 4 (e-fuse gate–source, 50 V X7R) |
-| 10 nF ker. | 4 (e-fuse) |
+| 10 nF ker. | 4 (e-fuse) + 1 (Q_b kapu, opcionális) |
 | 10 µF | 3 (TSR be / ki, XIAO) |
 | 220 µF / 25 V | 4 (DC-érzékelő, páronként szembekötve) |
 | 3300 µF / 25 V | 1 (relék) |

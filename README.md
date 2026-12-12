@@ -137,6 +137,7 @@ A hangszórórelék és a DC-érzékelő **külön relés panelen** vannak (a Th
                                    D
                     Q_b IRLU024N G ───────────┬── (4) DC-JEL ──► ESP D0 (47k felhúzó a 3V3-ra, 100 nF a GND-re)
                                    S          ├─[1M]── GND
+                                   │          ├─[10 nF]── GND   (opcionális)
                                    │          └── H11AA4X (bal, jobb) 5. láb (kollektor)
   GND (2) ─────────────────────────┴───────────── H11AA4X (bal, jobb) 4. láb (emitter)
 
@@ -151,6 +152,7 @@ A hangszórórelék és a DC-érzékelő **külön relés panelen** vannak (a Th
 - **Szakadásbiztos:** a kábel bármely erének szakadásakor, vagy kihúzott csatlakozónál a hangszórórelék elengednek / nem húznak be: +12 V (1) → nincs tekercsáram; GND (2) → nincs visszatérő út; hangszóró be (3) → a 100k lezárja Q_a-t; DC-jel (4) → az 1M lezárja Q_b-t. (A DC-jel szakadását az ESP nem látja; ilyenkor egyszerűen nincs hang.)
 - Szűrő: 10k × 110 µF (2 × 220 µF szembekötve) ≈ 1,1 s; 20 Hz-es teljes kivezérlésű zenére nem jelez (5 Hz-es teljes kivezérlésű infrahangra már igen). A tápra ragadt kimenet (±36 V) kb. 29 ms alatt jelez, a program szűrésével együtt kb. 55–60 ms alatt válnak le a hangszórók (a hardveres Q_b ennél is hamarabb). DC-küszöb tipikusan kb. 2 V, legrosszabb esetben kb. 3 V.
 - A két optó kimenete közösítve: bármelyik csatornán DC = LOW. A D0 C3-on indítási láb (GPIO2): a 47k felhúzó és az 1M lehúzó ~3,15 V-ot ad (HIGH), a relés panel tápja mellett is.
+- Opcionális: a relés panelen a Q_b kapujára 10 nF a GND-re: a 10 cm-es kábel relés panel felőli végén is kiszűri a zavartüskéket (a hardveres leválasztást csak néhány µs-mal lassítja).
 - Az IRLU024N fülei (drain) ne érjenek egymáshoz és a GND-hez.
 - Hangszórórelé: Finder 40.52 (8 A, DPDT), csatornánként egy. ±36 V-on egy érintkező kb. 3 A DC-t szakít meg biztosan, két sorba kötött érintkező 8 A-t (adatlap, H 40 görbe); ±35 V fölött a soros bekötést az Elliott Sound Products is javasolja. Elengedett relénél a hangszóró a földre záródik (ív esetén is védve marad):
 
