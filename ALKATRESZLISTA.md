@@ -108,49 +108,31 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 
 Diszkrét, reteszelő (tirisztoros) e-fuse ágonként: a puffer kondenzátorok **után**, az erősítőpanel **előtt**. ~8 A fölött mikroszekundumok alatt lezár és lezárva marad, amíg a táp el nem tűnik (RL1 KI → a kondenzátorok kisülnek → a retesz feloldódik). A tápfigyelés optói az e-fuse **után** figyelnek: leoldáskor „nincs táp” mentett hiba, a hangszórók és az RL1 KI (a firmware nem változik). Tartalék, hagyományos biztosíték ágonként marad (az e-fuse előtt).
 
-```
- +36 V-os ág (P-MOSFET):
- +36 V (puffer) ──┬──[Rs: 2 × 0,15 Ω ∥ = 0,075 Ω]──┬── S  IRF4905  D ──→ erősítő +V
-                  │                                │        G
-                  │   ┌──[1k]──────────────────────┘        │
-                  E   B  2N3906 (PNP)                       │
-                  │   ├──[10 nF]── E                        │
-                  │   C ──┬──[10k]── gate-csomópont         │
-                  │       └── B  BC546 (NPN)                │
-                  │           C ── a 2N3906 bázisára        │
-                  │           E ── gate-csomópont ──[100 Ω]─┘
-       gate-csomópont ──[47k]── GND
-       1N4744A (15 V Zener) és 100 nF: a gate-csomópont és az IRF4905 source-a között (Zener katódja a source-on)
-
- −36 V-os ág (N-MOSFET, tükrözve):
- −36 V (puffer) ──┬──[Rs: 0,075 Ω]──┬── S  IRF540N  D ──→ erősítő −V
-                  E                 │        G
-          BC546 (NPN): B ──[1k]─────┘ (source); B–E: 10 nF
-                  C ──┬──[10k]── gate-csomópont
-                      └── B  2N3906 (PNP): C → a BC546 bázisára, E → gate-csomópont ──[100 Ω]── G
-       gate-csomópont ──[47k]── GND
-       1N4744A és 100 nF: a gate-csomópont és az IRF540N source-a között (Zener katódja a gate-csomóponton)
-```
-
+**Kapcsolási rajz: [docs/efuse.svg](docs/efuse.svg)** (+36 V és −36 V ág).
 
 | Db | Alkatrész | Érték / típus | Hol kapható | Megjegyzés |
 |---|---|---|---|---|
-| 2 | P-MOSFET | IRF4905 (55 V, 0,02 Ω, TO-220) | [hestore](https://www.hestore.hu/prod_10026796.html) | +36 V-os ágak |
-| 2 | N-MOSFET | IRF540N (100 V, 0,044 Ω, TO-220) | [hestore](https://www.hestore.hu/prod_10021009.html) | −36 V-os ágak |
-| 8 | Sönt | 0,15 Ω / 2 W huzalellenállás | [hestore](https://www.hestore.hu/prod_10025323.html) | ágonként 2 párhuzamosan = 0,075 Ω → kioldás ~8 A (7,3–8,7 A) |
-| 4 | PNP tranzisztor | 2N3906 (40 V) | [hestore](https://www.hestore.hu/prod_10042769.html) | |
-| 4 | NPN tranzisztor | BC546B (65 V) | [hestore](https://www.hestore.hu/prod_10045828.html) | |
-| 4 | Zener dióda | 1N4744A (15 V, 1 W) | [hestore](https://www.hestore.hu/prod_10041169.html) | U<sub>GS</sub> korlátozás (a MOSFET-ek max. ±20 V) |
-| 4 | Kondenzátor | **100 nF / 50 V kerámia (X7R)** | | gate–source: lágyindítás (τ ≈ 5 ms) és zavarvédelem |
-| 4 | Kondenzátor | 10 nF kerámia | | érzékelő tranzisztor B–E: ~10 µs zajszűrés |
-| 4 | Ellenállás | 1 kΩ | | sönt → érzékelő tranzisztor bázisa |
-| 8 | Ellenállás | 10 kΩ | | tirisztorpár B–E ellenállásai (tartóáram, zavarvédelem) |
-| 4 | Ellenállás | 47 kΩ, 0,6 W | | gate-csomópont → GND (a Zener árama ~0,45 mA) |
-| 4 | Ellenállás | 100 Ω | | gate-ellenállás |
+| 2 | P-MOSFET (Q1, + ág) | IRF4905 (55 V, 0,02 Ω, TO-220) | [hestore](https://www.hestore.hu/prod_10026796.html) | |
+| 2 | N-MOSFET (Q1, − ág) | IRF540N (100 V, 0,044 Ω, TO-220) | [hestore](https://www.hestore.hu/prod_10021009.html) | |
+| 8 | Sönt (Rs) | 0,15 Ω / 2 W huzalellenállás | [hestore](https://www.hestore.hu/prod_10025323.html) | ágonként 2 párhuzamosan = 0,075 Ω → kioldás ~8 A (7,3–8,7 A) |
+| 4 | Tranzisztor 2N3906 (PNP, 40 V) | + ág: Q2 (érzékelő); − ág: Q3 (retesz) | [hestore](https://www.hestore.hu/prod_10042769.html) | |
+| 4 | Tranzisztor BC546B (NPN, 65 V) | + ág: Q3 (retesz); − ág: Q2 (érzékelő) | [hestore](https://www.hestore.hu/prod_10045828.html) | |
+| 4 | Zener (D1) | 1N4744A (15 V, 1 W) | [hestore](https://www.hestore.hu/prod_10041169.html) | U<sub>GS</sub> ~15 V; + ág: katód a source-on, − ág: katód a gate-csomóponton |
+| 4 | R1 | 1 kΩ | | sönt (S) → érzékelő tranzisztor bázisa |
+| 4 | C1 | 10 nF kerámia | | érzékelő tranzisztor B–E (a bemenet felé): ~10 µs zajszűrés |
+| 4 | R4 | 100 Ω | | gate-ellenállás |
+| 4 | R5 | **15 kΩ**, 0,25 W | | gate-csomópont → GND; **legfeljebb 15–22 kΩ** (47k-val a + ág retesze a szimulációban nem tartott) |
+| 4 | R6 | 10 kΩ | | a retesztranzisztor B–E ellenállása |
 | 4 | Tartalék biztosíték + tartó | T 6,3 A, 5×20 mm | | ágonként, az e-fuse előtt (ha a MOSFET zárlatosra hibásodna) |
 
-- **Veszteség:** ~2 A-es átlagáramnál a MOSFET-en és a söntön tized wattok → hűtőborda nem kell. A MOSFET füle drain-potenciálon van.
-- **Első próba laborban:** labortápról és terhelőellenállással (rövidzár, 8 A körüli terhelés), csak utána az erősítőkre. A kioldási áram példánytól és hőmérséklettől ±10–15%-kal eltérhet.
+**Feltételek (ngspice-szimulációval ellenőrizve, egyszerűsített MOSFET-modellekkel):**
+
+- 8 Ω (4,5 A), 5,1 Ω (7 A), 4,5 Ω (~7,9 A) terhelésnél **nem old le**; 4 Ω (9 A) és zárlat esetén ~5–35 µs alatt leold és **reteszel** (a túlterhelés megszűnése után is lezárva marad).
+- **Az e-fuse UTÁN** (az erősítőpanelen) ágonként legfeljebb **~220 µF + 100 nF** legyen; a nagy pufferkondenzátorok az e-fuse **előtt**. Nagyobb kapacitásnál a bekapcsolási töltőáram téves leoldást okozhat.
+- A táp felfutása legalább ~5 ms (az NTC-s lágyindítás ezt biztosítja).
+- **Gate–source kondenzátor nem kell**: a szimulációban a 100 nF késleltette, majd hirtelen nyitotta a MOSFET-et, és tévesen leoldott.
+- A MOSFET füle drain-potenciálon van (szigetelve szereld, ha fémhez érhet); hűtőborda nem kell (legrosszabb esetben ~0,4 W).
+- Első próba labortápról és terhelőellenállással (rövidzár, 8 A körüli terhelés), csak utána az erősítőkre. A kioldási áram példánytól és hőmérséklettől ±10–15%-kal eltérhet.
 
 ## 4. Optós bemenetek (8 × H11AA4X)
 
@@ -233,12 +215,13 @@ A relés panelen van (lásd **3a**); az ESP-panelen csak a D0 47 kΩ-os felhúz�
 | 1 kΩ | 3 (RL1, RL2 bázis; D6 soros) + 1 (LED) + 1 (D7 soros) + 4 (e-fuse) |
 | 2,2 kΩ | 5 (4 tápfigyelés, 1 trigger) |
 | 4,7 kΩ | 1 (LED-tranzisztor bázis) |
-| 10 kΩ | 2 (RL1, RL2 lehúzó) + 1 (LED lehúzó) + 3 (D3, D8, D9 felhúzó) + 2 (DC-érzékelő, relés panel) + 8 (e-fuse) |
+| 15 kΩ | 4 (e-fuse R5) |
+| 10 kΩ | 2 (RL1, RL2 lehúzó) + 1 (LED lehúzó) + 3 (D3, D8, D9 felhúzó) + 2 (DC-érzékelő, relés panel) + 4 (e-fuse R6) |
 | 100 kΩ | 1 (Q_a kapu-lehúzó) |
 | 43 kΩ (0,6 W, ≥ 200 V) | 4 (3 hálózat, 1 felhúzó) |
-| 47 kΩ | 3 (D0, D2, D6) + 4 (e-fuse gate, 0,6 W) |
+| 47 kΩ | 3 (D0, D2, D6) |
 | 1 MΩ | 6 (optó bázisok) + 1 (Q_b kapu-lehúzó) |
-| 100 nF ker. | ~9 (D0, D2, D6, D8, D9, W04M, ESP-puffer, XIAO) + 4 (e-fuse gate–source, 50 V X7R) |
+| 100 nF ker. | ~9 (D0, D2, D6, D8, D9, W04M, ESP-puffer, XIAO) |
 | 10 nF ker. | 4 (e-fuse) + 1 (Q_b kapu, opcionális) |
 | 10 µF | 3 (TSR be / ki, XIAO) |
 | 220 µF / 25 V | 4 (DC-érzékelő, páronként szembekötve) |

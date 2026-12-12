@@ -195,14 +195,14 @@ Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik 
 
 ## Elektronikus biztosíték (±36 V)
 
-Az erősítők ±36 V-os tápján ágonként diszkrét, reteszelő elektronikus biztosíték: a puffer kondenzátorok után, az erősítőpanel előtt. Alkatrészek és rajz: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3b.
+Az erősítők ±36 V-os tápján ágonként diszkrét, reteszelő elektronikus biztosíték: a puffer kondenzátorok után, az erősítőpanel előtt. **Kapcsolási rajz: [docs/efuse.svg](docs/efuse.svg)**; alkatrészek és feltételek: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3b.
 
-- **Kioldás:** ~8 A (0,075 Ω sönt, ±10–15%); mikroszekundumok alatt lezár (a 10 nF ~10 µs zajszűrés, a 100 nF gate–source kondenzátor ~15 µs-mal lassít), a biztosíték tized másodperceihez képest nagyon gyors. Zenében az LM3886 8 Ω-on ~4,5 A csúcsot vesz fel: van tartalék.
+- **Kioldás:** ~8 A (0,075 Ω sönt, ±10–15%); µs-ok alatt lezár, a biztosíték tized másodperceihez képest nagyon gyors. Zenében az LM3886 8 Ω-on ~4,5 A csúcsot vesz fel: van tartalék (a hangfal legkisebb impedanciáját érdemes ellenőrizni; 6 Ω alatt 3 × 0,15 Ω párhuzamosan, ~12 A).
 - **Retesz:** leoldás után lezárva marad, amíg a táp el nem tűnik; a következő bekapcsolás rendes.
-- **Lágyindítás:** a 47k × 100 nF (τ ≈ 5 ms) miatt a MOSFET fokozatosan nyit, bekapcsoláskor nem old ki tévesen.
+- **Feltétel:** az e-fuse után (az erősítőpanelen) ágonként legfeljebb ~220 µF + 100 nF; a nagy pufferkondenzátorok az e-fuse előtt. A gate-csomópont lehúzója 15 kΩ (legfeljebb 22 kΩ); gate–source kondenzátor nem kell.
 - **Együttműködés a programmal (nincs firmware-változás):** a tápfigyelés optói az e-fuse **után** figyelnek. Leoldáskor „nincs táp” → hangszórók és relék KI, mentett súlyos hiba (csak a gombbal kapcsolható be újra); RL1 KI → a kondenzátorok kisülnek → a retesz feloldódik. Ha csak az egyik ág old le, a kimenet a másik tápra húzódik: ezt a DC-érzékelő is hardveresen leválasztja.
 - **Tartalék biztosíték** (T 6,3 A) ágonként az e-fuse előtt marad: ha a MOSFET zárlatosra hibásodna, az olvad ki.
-- Első próba labortápról és terhelőellenállással, csak utána az erősítőkre.
+- A méretezést ngspice-szimulációval ellenőriztem (egyszerűsített modellekkel); első próba labortápról és terhelőellenállással, csak utána az erősítőkre.
 
 ## Hűtőborda-hőkapcsoló
 
