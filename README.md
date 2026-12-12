@@ -195,12 +195,13 @@ Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik 
 
 ## Elektronikus biztosíték (±36 V)
 
-Az erősítők ±36 V-os tápján ágonként diszkrét, reteszelő elektronikus biztosíték: a puffer kondenzátorok után, az erősítőpanel előtt. **Kapcsolási rajz: [docs/efuse.svg](docs/efuse.svg)**; alkatrészek és feltételek: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3b.
+Az erősítők ±36 V-os tápján ágonként diszkrét, reteszelő elektronikus biztosíték: a puffer kondenzátorok után, az erősítőpanel előtt; erősítőnként egy +/− pár. **Kapcsolási rajz: [docs/efuse.svg](docs/efuse.svg)**; alkatrészek és feltételek: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3b.
 
-- **Kioldás:** ~8 A (0,075 Ω sönt, ±10–15%); µs-ok alatt lezár, a biztosíték tized másodperceihez képest nagyon gyors. Zenében az LM3886 8 Ω-on ~4,5 A csúcsot vesz fel: van tartalék (a hangfal legkisebb impedanciáját érdemes ellenőrizni; 6 Ω alatt 3 × 0,15 Ω párhuzamosan, ~12 A).
-- **Retesz:** leoldás után lezárva marad, amíg a táp el nem tűnik; a következő bekapcsolás rendes.
-- **Feltétel:** az e-fuse után (az erősítőpanelen) ágonként legfeljebb ~220 µF + 100 nF; a nagy pufferkondenzátorok az e-fuse előtt. A gate-csomópont lehúzója 15 kΩ (legfeljebb 22 kΩ); gate–source kondenzátor nem kell.
-- **Együttműködés a programmal (nincs firmware-változás):** a tápfigyelés optói az e-fuse **után** figyelnek. Leoldáskor „nincs táp” → hangszórók és relék KI, mentett súlyos hiba (csak a gombbal kapcsolható be újra); RL1 KI → a kondenzátorok kisülnek → a retesz feloldódik. Ha csak az egyik ág old le, a kimenet a másik tápra húzódik: ezt a DC-érzékelő is hardveresen leválasztja.
+- **Az erősítőpanel kondenzátorai maradnak** (1000 µF + 22 µF + 4,7 µF ágonként, az e-fuse után): az érzékelés lomha (R1–Cd–R7), így a bekapcsolási töltőáram és a zenei áramcsúcsok nem oldanak le.
+- **Kioldás:** tartós ~9 A fölött (0,075 Ω sönt, 25 °C) 5–30 ms alatt; kemény zárlatnál (~100 A fölött) a D2 Zener megkerüli a késleltetést: ~40 µs. Melegen a küszöb csökken (60 °C-on ~8 A), ezért az érzékelő tranzisztor ne legyen a MOSFET / sönt mellett.
+- **A két ág együtt old le:** keresztcsatolás (G+ → 2,2 nF + 1 kΩ → B−, G− → 2,2 nF + 1 kΩ → B+); nem fordulhat elő, hogy csak az egyik ág old le.
+- **Retesz:** leoldás után lezárva marad, amíg a táp el nem tűnik; a következő bekapcsolás rendes. A gate-csomópont lehúzója 15 kΩ (legfeljebb 22 kΩ); gate–source kondenzátor nem kell.
+- **Együttműködés a programmal (nincs firmware-változás):** a tápfigyelés optói az e-fuse **után** figyelnek. Leoldáskor „nincs táp” → hangszórók és relék KI, mentett súlyos hiba (csak a gombbal kapcsolható be újra); RL1 KI → a kondenzátorok kisülnek → a retesz feloldódik. Hálózatkiesésnél a firmware 25 ms után elengedi a reléket, az újraindulás NTC-n át megy, így a töltőáram nem old le.
 - **Tartalék biztosíték** (T 6,3 A) ágonként az e-fuse előtt marad: ha a MOSFET zárlatosra hibásodna, az olvad ki.
 - A méretezést ngspice-szimulációval ellenőriztem (egyszerűsített modellekkel); első próba labortápról és terhelőellenállással, csak utána az erősítőkre.
 
