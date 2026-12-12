@@ -191,6 +191,17 @@ Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik 
 - **`AMP_PROTECTION false`, amíg a hangszóróvédő és a tápfigyelés nincs bekötve** (különben a hangszórók nem csatlakoznak, és minden bekapcsolás tápfeszültség-hibával ér véget).
 - A D6 a soros port TX lába: induláskor az ESP kiír rá, ezért kell az 1k soros ellenállás. A D2 a C3-on szabad láb; az S3-on (GPIO3) csak egy külön beégetett eFuse esetén lenne indítási láb (alapból nem).
 
+## Elektronikus biztosíték (±36 V)
+
+Az erősítők ±36 V-os tápján ágonként diszkrét, reteszelő elektronikus biztosíték: a puffer kondenzátorok után, az erősítőpanel előtt. Alkatrészek és rajz: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3b.
+
+- **Kioldás:** ~8 A (0,075 Ω sönt, ±10–15%); mikroszekundumok alatt lezár (a 10 nF ~10 µs zajszűrés, a 100 nF gate–source kondenzátor ~15 µs-mal lassít), a biztosíték tized másodperceihez képest nagyon gyors. Zenében az LM3886 8 Ω-on ~4,5 A csúcsot vesz fel: van tartalék.
+- **Retesz:** leoldás után lezárva marad, amíg a táp el nem tűnik; a következő bekapcsolás rendes.
+- **Lágyindítás:** a 47k × 100 nF (τ ≈ 5 ms) miatt a MOSFET fokozatosan nyit, bekapcsoláskor nem old ki tévesen.
+- **Együttműködés a programmal (nincs firmware-változás):** a tápfigyelés optói az e-fuse **után** figyelnek. Leoldáskor „nincs táp” → hangszórók és relék KI, mentett súlyos hiba (csak a gombbal kapcsolható be újra); RL1 KI → a kondenzátorok kisülnek → a retesz feloldódik. Ha csak az egyik ág old le, a kimenet a másik tápra húzódik: ezt a DC-érzékelő is hardveresen leválasztja.
+- **Tartalék biztosíték** (T 6,3 A) ágonként az e-fuse előtt marad: ha a MOSFET zárlatosra hibásodna, az olvad ki.
+- Első próba labortápról és terhelőellenállással, csak utána az erősítőkre.
+
 ## Hűtőborda-hőkapcsoló
 
 *Csak `AMP_PROTECTION true` mellett (vele együtt kapcsol ki).*
