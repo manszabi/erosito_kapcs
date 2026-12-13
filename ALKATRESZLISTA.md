@@ -208,6 +208,78 @@ A relés panelen van (lásd **3a**); az ESP-panelen csak a D0 47 kΩ-os felhúz�
 | 3300 µF / 25 V | 1 (relék) |
 | 2200 µF / 25 V | 1 (ESP, külön puffer) |
 
+## 9. Teljes beszerzési lista (összesítve)
+
+A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 V-os trafó, RL1, RL2, NTC, nyomógomb, LED, az erősítők) nincsenek benne. Ellenállás: 0207-es fémréteg, 0,6 W, ha másképp nincs jelölve.
+
+**Félvezetők, modulok**
+
+| Db | Alkatrész | Hol kapható | Hol van |
+|---|---|---|---|
+| 1 | Seeed XIAO ESP32-C3 **vagy** XIAO ESP32-S3 | | 2 |
+| 1 | Traco TSR 1-2450 (5 V / 1 A) | [hestore](https://www.hestore.hu/prod_10040721.html) | 1 |
+| 1 | W04M hídegyenirányító | [hestore](https://www.hestore.hu/prod_10026527.html) | 1 |
+| 2 | SS14 Schottky dióda (vagy 1N5819) | [hestore](https://www.hestore.hu/prod_10039694.html) | 1 |
+| 4 | 1N4007 dióda | | 3, 3a (RL1, RL2, 2 × Finder) |
+| 3 | BC337 NPN tranzisztor (a LED-hez BC547 is jó) | | 3, 6 |
+| 2 | IRLU024NPBF logikai szintű N-MOSFET | [hestore](https://www.hestore.hu/prod_10046419.html) | 3a |
+| 8 | H11AA4X optocsatoló | [hestore](https://www.hestore.hu/prod_10052412.html) | 3a, 4 |
+| 4 | 1N4749A Zener (24 V, 1 W) | [hestore](https://www.hestore.hu/prod_10045987.html) | 4b |
+
+**Relék, hőkapcsolók, biztosítékok**
+
+| Db | Alkatrész | Hol kapható | Hol van |
+|---|---|---|---|
+| 2 | Finder 40.52.9.012.0000 hangszórórelé (12 V DC) | | 3a |
+| 2 | TOMIC AM03-80 hőkapcsoló (NC, 80 °C) | [hestore](https://www.hestore.hu/prod_10032241.html) | 5 |
+| 1 | Biztosíték T 100 mA, 5×20 mm, lomha (9 V-os trafó primer) | | 1 |
+| 2 | Biztosíték T 4 A, 5×20 mm, lomha: ESKA 522.523 (Finder 22-es láb) | [hestore](https://www.hestore.hu/prod_10023716.html) | 3a |
+| 4 | Biztosíték T 3,15 A, 5×20 mm, lomha: ESKA (±36 V tápágak) | [hestore](https://www.hestore.hu/prod_10023715.html) | 3b |
+| 7 | Biztosítéktartó PROFFUSE ZH32, fedeles, 5×20 mm, 6 A / 250 V (1 primer + 2 Finder + 4 tápág) | [hestore](https://www.hestore.hu/prod_10050328.html) | 1, 3a, 3b |
+| – | Tartalék biztosítékok: néhány T 3,15 A és T 4 A | | |
+
+**Ellenállások**
+
+| Db | Érték | Hol van |
+|---|---|---|
+| 1 | 100 Ω | Q_a kapu (3a) |
+| 5 | 1 kΩ | RL1, RL2 bázis; D6 soros; D7 soros; LED (a LED-hez igazítsd) |
+| 5 | 2,2 kΩ | 4 tápfigyelés, 1 trigger |
+| 1 | 4,7 kΩ | LED-tranzisztor bázis |
+| 8 | 10 kΩ | RL1, RL2 lehúzó; LED lehúzó; D3, D8, D9 felhúzó; 2 DC-érzékelő (3a) |
+| 4 | 43 kΩ, **≥ 200 V üzemi feszültség** | 3 hálózatfigyelés, 1 felhúzó (4c) |
+| 3 | 47 kΩ | D0, D2, D6 felhúzó |
+| 1 | 100 kΩ | Q_a kapu-lehúzó (3a) |
+| 7 | 1 MΩ | 6 optó bázis, 1 Q_b kapu-lehúzó |
+
+**Kondenzátorok**
+
+| Db | Érték | Hol van |
+|---|---|---|
+| 9 | 100 nF / 50 V ker. | W04M, ESP-puffer, XIAO, D0, D2, D6, D8, D9 (+1 tartalék) |
+| 1 | 10 nF ker. (opcionális) | Q_b kapu (3a) |
+| 3 | 10 µF / 25 V (ker. vagy elkó) | TSR be / ki, XIAO |
+| 4 | 220 µF / 25 V elkó | DC-érzékelő, páronként szembekötve (3a) |
+| 1 | 2200 µF / 25 V elkó (105 °C) | ESP-puffer |
+| 1 | 3300 µF / 25 V elkó (105 °C) | relék puffere |
+
+**Csatlakozók, mechanika**
+
+| Db | Alkatrész | Hol van |
+|---|---|---|
+| 2 | JT-A1250WV-4P panelcsatlakozó ([hestore](https://www.hestore.hu/prod_10035291.html)) | ESP-panel ↔ relés panel |
+| 2 | JT-A1250H-4P ház + krimpelt érintkezők (vagy szerelt kábel, ~10 cm) | 3a |
+| 1 | Hálózati csavaros sorkapocs, 5,08 / 7,5 mm (230 V be, RL1 kimenet, N) | 7 |
+| 1 | 2 pólusú csavaros (9 V AC) | 7 |
+| 4 | Nagy áramú (≥ 10 A) csavaros hangszóró-csatlakozó (erősítő be / hangszóró ki, bal / jobb) | relés panel |
+| 2 | Csavaros hangszóróföld (bal / jobb) | relés panel |
+| 2 | 3 pólusú csavaros (tápfigyelés: +36 V, föld, −36 V) | 7 |
+| 1 | 2 pólusú (vagy 3,5 mm jack) trigger | 7 |
+| 1 | 4 pólusú tüskesor / JST (gomb, LED) | 7 |
+| 1 | 2 pólusú lehúzható (hőkapcsoló) | 5 |
+| 2 | Tüskesor / aljzat 1 × 7, 2,54 mm (XIAO) | 2 |
+| 8 | DIP-6 foglalat (opcionális) | 4 |
+
 ## Megjegyzések a NyÁK-hoz
 
 - **Földek:** az ESP GND és az erősítők hangszóróföldje **nincs összekötve**; csak az optókon és a relé-érintkezőkön át „találkoznak”.
