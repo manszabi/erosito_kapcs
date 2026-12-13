@@ -193,17 +193,14 @@ Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik 
 - **`AMP_PROTECTION false`, amíg a hangszóróvédő és a tápfigyelés nincs bekötve** (különben a hangszórók nem csatlakoznak, és minden bekapcsolás tápfeszültség-hibával ér véget).
 - A D6 a soros port TX lába: induláskor az ESP kiír rá, ezért kell az 1k soros ellenállás. A D2 a C3-on szabad láb; az S3-on (GPIO3) csak egy külön beégetett eFuse esetén lenne indítási láb (alapból nem).
 
-## Elektronikus biztosíték (±36 V)
+## Tápági biztosítékok (±36 V)
 
-Az erősítők ±36 V-os tápján ágonként diszkrét, reteszelő elektronikus biztosíték: a puffer kondenzátorok után, az erősítőpanel előtt; erősítőnként egy +/− pár. **Kapcsolási rajz: [docs/efuse.svg](docs/efuse.svg)**; alkatrészek és feltételek: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3b.
+Az erősítők ±36 V-os tápján **ágonként egy lomha olvadóbiztosíték** (4 db): a pufferkondenzátorok után, az erősítőpanel előtt. Alkatrészek: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3b.
 
-- **Az erősítőpanel kondenzátorai maradnak** (1000 µF + 22 µF + 4,7 µF ágonként, az e-fuse után): az érzékelés lomha (R1–Cd–R7), így a bekapcsolási töltőáram és a zenei áramcsúcsok nem oldanak le.
-- **Kioldás:** tartós ~9 A fölött (0,075 Ω sönt, 25 °C) 5–30 ms alatt; kemény zárlatnál (~100 A fölött) a D2 Zener megkerüli a késleltetést: ~40 µs. Melegen a küszöb csökken (60 °C-on ~8 A), ezért az érzékelő tranzisztor ne legyen a MOSFET / sönt mellett.
-- **A két ág együtt old le:** keresztcsatolás (G+ → 2,2 nF + 1 kΩ → B−, G− → 2,2 nF + 1 kΩ → B+); nem fordulhat elő, hogy csak az egyik ág old le.
-- **Retesz:** leoldás után lezárva marad, amíg a táp el nem tűnik; a következő bekapcsolás rendes. A gate-csomópont lehúzója 15 kΩ (legfeljebb 22 kΩ); gate–source kondenzátor nem kell.
-- **Együttműködés a programmal (nincs firmware-változás):** a tápfigyelés optói az e-fuse **után** figyelnek. Leoldáskor „nincs táp” → hangszórók és relék KI, mentett súlyos hiba (csak a gombbal kapcsolható be újra); RL1 KI → a kondenzátorok kisülnek → a retesz feloldódik. Hálózatkiesésnél a firmware 25 ms után elengedi a reléket, az újraindulás NTC-n át megy, így a töltőáram nem old le.
-- **Tartalék biztosíték** (T 6,3 A) ágonként az e-fuse előtt marad: ha a MOSFET zárlatosra hibásodna, az olvad ki.
-- A méretezést ngspice-szimulációval ellenőriztem (egyszerűsített modellekkel); első próba labortápról és terhelőellenállással, csak utána az erősítőkre.
+- **Érték: T 3,15 A** (lomha, 5×20 mm). 8 Ω-on teljes kivezérlésnél ágonként ~1,4 A az átlagáram; a lomha karakterisztika kibírja az erősítőpanel 1000 µF-jának bekapcsolási töltőáramát és kikapcsoláskor az LM3886 áramkorlátos rövidzárát (lásd: Hangszóróvédő). 4 Ω-os vagy nagyon kis impedanciájú hangfalhoz T 4 A.
+- **Hangot nem befolyásolja:** a biztosíték ellenállása néhány tized ohm alatt van (tipikusan 20–40 mΩ, a gyártó adatlapja szerint), a gyors áramcsúcsokat az erősítőpanel kondenzátorai adják, az LM3886 tápelnyomása nagy. Fontos a jó érintkezés: minőségi, szorosan záró tartó.
+- **Együttműködés a programmal (nincs firmware-változás):** a tápfigyelés optói a biztosíték **után** figyelnek. Ha egy biztosíték kiolvad, 50 ms után „nincs tápfeszültség” hiba: hangszórók és relék (RL1) KI, mentett súlyos hiba (csak a gombbal kapcsolható be újra). Ha csak az egyik ág olvad ki, a kimenet a másik tápra húzódik: ezt a DC-érzékelő hardveresen is leválasztja.
+- A biztosítékot csak a hiba megszüntetése után cseréld, mindig azonos értékűre és típusúra.
 
 ## Hűtőborda-hőkapcsoló
 

@@ -104,52 +104,17 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 
 **DC-érzékelő méretezése** (H11AA4X, 10k + 110 µF): DC-küszöb tipikusan ~2 V, legrosszabb esetben ~3 V; 36 V-os (tápra ragadt LM3886) hibánál ~29 ms alatt jelez, a program 20 ms-os szűrésével és a relé elengedésével együtt ~55–60 ms; 20 Hz-es teljes kivezérlésű zenére nem jelez (5 Hz-es, teljes kivezérlésű infrahangra már kiold).
 
-## 3b. Elektronikus biztosíték az erősítők ±36 V-os tápján (erősítőnként egy +/− pár, 4 ág)
+## 3b. Biztosítékok az erősítők ±36 V-os tápján (4 ág)
 
-Diszkrét, reteszelő (tirisztoros) e-fuse ágonként: a puffer kondenzátorok **után**, az erősítőpanel **előtt**. Az erősítőpanel saját kondenzátorai (1000 µF + 22 µF + 4,7 µF ágonként) **a helyükön maradnak**, az e-fuse után. Leoldás után lezárva marad, amíg a táp el nem tűnik (RL1 KI → a kondenzátorok kisülnek → a retesz feloldódik). Egy erősítő két ága **mindig együtt old le** (keresztcsatolás). A tápfigyelés optói az e-fuse **után** figyelnek: leoldáskor „nincs táp” mentett hiba, a hangszórók és az RL1 KI (a firmware nem változik). Tartalék, hagyományos biztosíték ágonként marad (az e-fuse előtt).
-
-**Kapcsolási rajz: [docs/efuse.svg](docs/efuse.svg)** (+36 V és −36 V ág, keresztcsatolás).
-
-**Működés:**
-
-- **Lomha út:** R1–Cd–R7 késlelteti az érzékelést (~ms), ezért az erősítőpanel 1000 µF-jának bekapcsolási töltőárama és a zenei áramcsúcsok nem oldanak le. Tartós ~9 A fölött (25 °C) 5–30 ms alatt old le.
-- **Gyors út:** kemény zárlatnál (~100 A fölött) D2 (6,2 V) megkerüli a késleltetést: ~40 µs alatt old le.
-- **Keresztcsatolás:** G+ → 2,2 nF + 1 kΩ → B− és G− → 2,2 nF + 1 kΩ → B+. Bármelyik ág leoldása a másik ágat is leoldja (a szimulációban 1 µs-on belül, minden esetben).
+Ágonként egy lomha olvadóbiztosíték: a pufferkondenzátorok **után**, az erősítőpanel **előtt**. Az erősítőpanel saját kondenzátorai (1000 µF + 22 µF + 4,7 µF ágonként) a helyükön maradnak. A tápfigyelés optói a biztosíték **után** figyelnek (kiolvadáskor „nincs táp” mentett hiba, hangszórók és RL1 KI; a firmware nem változik).
 
 | Db | Alkatrész | Érték / típus | Hol kapható | Megjegyzés |
 |---|---|---|---|---|
-| 2 | P-MOSFET (Q1, + ág) | IRF4905 (55 V, 0,02 Ω, TO-220) | [hestore](https://www.hestore.hu/prod_10026796.html) | |
-| 2 | N-MOSFET (Q1, − ág) | IRF540N (100 V, 0,044 Ω, TO-220) | [hestore](https://www.hestore.hu/prod_10021009.html) | |
-| 8 | Sönt (Rs) | 0,15 Ω / 2 W huzalellenállás | [hestore](https://www.hestore.hu/prod_10025323.html) | ágonként 2 párhuzamosan = 0,075 Ω |
-| 4 | Tranzisztor 2N3906 (PNP, 40 V) | + ág: Q2 (érzékelő); − ág: Q3 (retesz) | [hestore](https://www.hestore.hu/prod_10042769.html) | |
-| 4 | Tranzisztor BC546B (NPN, 65 V) | + ág: Q3 (retesz); − ág: Q2 (érzékelő) | [hestore](https://www.hestore.hu/prod_10045828.html) | |
-| 4 | Zener (D1) | 1N4744A (15 V, 1 W) | [hestore](https://www.hestore.hu/prod_10041169.html) | U<sub>GS</sub> ~15 V; + ág: katód a source-on (S), − ág: katód a G csomóponton |
-| 4 | Zener (D2) | 6,2 V (pl. 1N4735A 1 W vagy BZX55C6V2 0,5 W) | | R1-gyel párhuzamosan; + ág: katód M, − ág: katód S |
-| 4 | R1 | 1 kΩ | | S → M |
-| 4 | Cd | 4,7 µF kerámia (X7R, ≥ 16 V) vagy fólia | | M → A (a bemeneti sín); késleltetés. Elkó ne legyen (szivárgás) |
-| 4 | R7 | 1 kΩ | | M → B (érzékelő tranzisztor bázisa) |
-| 4 | C1 | 10 nF kerámia | | B → A |
-| 4 | R4 | 100 Ω | | gate-ellenállás |
-| 4 | R5 | **15 kΩ**, 0,25 W | | G csomópont → GND; **legfeljebb 15–22 kΩ** (47k-val a + ág retesze nem tart) |
-| 4 | R6 | 10 kΩ | | a retesztranzisztor (Q3) B–E ellenállása |
-| 4 | Csatoló kondenzátor | 2,2 nF / 100 V (C0G vagy fólia) | | erősítőnként 2: G+ → B− és G− → B+ |
-| 4 | Csatoló ellenállás | 1 kΩ | | a csatoló kondenzátorral sorban |
-| 4 | Tartalék biztosíték + tartó | T 6,3 A, 5×20 mm | | ágonként, az e-fuse előtt (ha a MOSFET zárlatosra hibásodna) |
+| 4 | Biztosíték | T 3,15 A, 5×20 mm, lomha | | ágonként; 4 Ω-os hangfalhoz T 4 A. Néhány tartalék is legyen |
+| 4 | Biztosítéktartó | 5×20 mm, NYÁK-ba vagy panelbe | | jó minőségű, szorosan záró (a rossz érintkezés melegszik) |
 
-**Ellenőrzés (ngspice-szimuláció, egyszerűsített MOSFET-modellekkel; középleágazásos trafó, 4700–10 000 µF puffer, 1027 µF ágonként az e-fuse után):**
-
-- Bekapcsolás bármely fázisban (töltőáram-csúcs 56 A-ig, 0,1 Ω-os trafó-ellenállásnál): **nincs leoldás**.
-- Zenei terhelés (7–9 A csúcs, 20 / 40 / 1000 Hz, 60 °C-ig): **nincs leoldás**.
-- Hálózatkiesés behúzott relékkel, teljes terheléssel, 45 ms-ig: **nincs leoldás** (a firmware 25 ms után elengedi a reléket; az újraindulás NTC-n át megy).
-- Tartós ≥ 11 A: 5–30 ms; zárlat (+ vagy − ágon, bekapcsolás közben is): ~40 µs; **mindig mindkét ág** leold és reteszel.
-
-**Figyelem:**
-
-- A tartós kioldási küszöb hőmérsékletfüggő: 25 °C-on ~9 A, 60 °C-on ~8 A, 85 °C-on ~7,5 A. **Q2 ne kerüljön a MOSFET vagy a sönt mellé.**
-- Kemény zárlatnál ~40 µs-ig ~150 A folyhat (a valóságban a vezetékek ellenállása kevesebbet enged); ez az IRF540N impulzusáram-határa (110 A) fölött van.
-- **Gate–source kondenzátor nem kell** (a szimulációban késleltette, majd hirtelen nyitotta a MOSFET-et, és tévesen leoldott).
-- A MOSFET füle drain-potenciálon van (szigetelve szereld, ha fémhez érhet); hűtőborda nem kell (legrosszabb esetben ~0,4 W).
-- Első próba labortápról és terhelőellenállással (rövidzár, ~10 A-es terhelés), csak utána az erősítőkre. A kioldási áram példánytól és hőmérséklettől ±10–15%-kal eltérhet.
+- 8 Ω-on teljes kivezérlésnél ágonként ~1,4 A az átlagáram; a lomha biztosíték kibírja az 1000 µF bekapcsolási töltőáramát és kikapcsoláskor az LM3886 áramkorlátos rövidzárát (Finder 22-es érintkező, 3. pont).
+- A biztosíték ellenállása tipikusan 20–40 mΩ (gyártói adatlap): a hangra nincs hallható hatása.
 
 ## 4. Optós bemenetek (8 × H11AA4X)
 
@@ -227,21 +192,17 @@ A relés panelen van (lásd **3a**); az ESP-panelen csak a D0 47 kΩ-os felhúz�
 
 | Érték | Db |
 |---|---|
-| 0,15 Ω / 2 W huzal | 8 (e-fuse söntök) |
-| 100 Ω | 1 (Q_a kapu, relés panel) + 4 (e-fuse gate) |
-| 1 kΩ | 3 (RL1, RL2 bázis; D6 soros) + 1 (LED) + 1 (D7 soros) + 8 (e-fuse R1, R7) + 4 (e-fuse csatolás) |
+| 100 Ω | 1 (Q_a kapu, relés panel) |
+| 1 kΩ | 3 (RL1, RL2 bázis; D6 soros) + 1 (LED) + 1 (D7 soros) |
 | 2,2 kΩ | 5 (4 tápfigyelés, 1 trigger) |
 | 4,7 kΩ | 1 (LED-tranzisztor bázis) |
-| 15 kΩ | 4 (e-fuse R5) |
-| 10 kΩ | 2 (RL1, RL2 lehúzó) + 1 (LED lehúzó) + 3 (D3, D8, D9 felhúzó) + 2 (DC-érzékelő, relés panel) + 4 (e-fuse R6) |
+| 10 kΩ | 2 (RL1, RL2 lehúzó) + 1 (LED lehúzó) + 3 (D3, D8, D9 felhúzó) + 2 (DC-érzékelő, relés panel) |
 | 100 kΩ | 1 (Q_a kapu-lehúzó) |
 | 43 kΩ (0,6 W, ≥ 200 V) | 4 (3 hálózat, 1 felhúzó) |
 | 47 kΩ | 3 (D0, D2, D6) |
 | 1 MΩ | 6 (optó bázisok) + 1 (Q_b kapu-lehúzó) |
 | 100 nF ker. | ~9 (D0, D2, D6, D8, D9, W04M, ESP-puffer, XIAO) |
-| 10 nF ker. | 4 (e-fuse C1) + 1 (Q_b kapu, opcionális) |
-| 2,2 nF / 100 V (C0G / fólia) | 4 (e-fuse keresztcsatolás) |
-| 4,7 µF ker. (X7R) / fólia | 4 (e-fuse Cd) |
+| 10 nF ker. | 1 (Q_b kapu, opcionális) |
 | 10 µF | 3 (TSR be / ki, XIAO) |
 | 220 µF / 25 V | 4 (DC-érzékelő, páronként szembekötve) |
 | 3300 µF / 25 V | 1 (relék) |
