@@ -110,8 +110,8 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 
 | Db | Alkatrész | Érték / típus | Hol kapható | Megjegyzés |
 |---|---|---|---|---|
-| 4 | Biztosíték | T 3,15 A, 5×20 mm, lomha | | ágonként; 4 Ω-os hangfalhoz T 4 A. Néhány tartalék is legyen |
-| 4 | Biztosítéktartó | 5×20 mm, NYÁK-ba vagy panelbe | | jó minőségű, szorosan záró (a rossz érintkezés melegszik) |
+| 4 | Biztosíték | ESKA 5×20 T 3,15 A (lomha, üveg, 250 V AC, 35 A megszakítóképesség) | [hestore](https://www.hestore.hu/prod_10023715.html) | ágonként; feszültségesés max. 100 mV névleges áramon. Néhány tartalék is legyen. Kerámia, 1500 A megszakítóképességű változat: Optifuse TCD-3.15A ([hestore](https://www.hestore.hu/prod_10052270.html)). 4 Ω-os hangfalhoz T 4 A: ESKA 522.523 ([hestore](https://www.hestore.hu/prod_10023716.html)) |
+| 4 | Biztosítéktartó | PROFFUSE ZH32, fedeles, 5×20 mm, 6 A, 250 V, 20 mΩ | [hestore](https://www.hestore.hu/prod_10050328.html) | a lábkiosztást és a furatméretet a NyÁK-terv előtt egy példányon ellenőrizd |
 
 - 8 Ω-on teljes kivezérlésnél ágonként ~1,4 A az átlagáram; a lomha biztosíték kibírja az 1000 µF bekapcsolási töltőáramát és kikapcsoláskor az LM3886 áramkorlátos rövidzárát (Finder 22-es érintkező, 3. pont).
 - A biztosíték ellenállása tipikusan 20–40 mΩ (gyártói adatlap): a hangra nincs hallható hatása.
