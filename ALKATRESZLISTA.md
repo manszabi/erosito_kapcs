@@ -95,6 +95,8 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
             │
          1N4148 (anód X felől, katód a DC-jelre = Q_b kapu, 4. ér)
   Y ──[10k]── GND,  Y ──[10 nF]── GND
+  DC-jel (4. ér) ── 1N4148 (anód) ─(katód)── C  Q_e BC546B,  B ── Y,  E ── GND
+                    (reteszelve a DC-jelet is LOW-ra húzza: az ESP biztosan látja)
 ```
 
 | Db | Alkatrész | Érték / típus | Hol kapható | Megjegyzés |
@@ -114,6 +116,8 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 | 1 | PNP tranzisztor | 2N3906 | | DC-retesz Q_d: emitter N3 (3. ér csomópontja), bázis X, kollektor Y |
 | 1 | NPN tranzisztor | BC546B | | DC-retesz Q_c: kollektor X, bázis Y, emitter GND |
 | 1 | Dióda | 1N4148 | | DC-retesz indítás: anód a 220k felől, katód a DC-jelre (Q_b kapu) |
+| 1 | NPN tranzisztor | BC546B | | DC-retesz Q_e: bázis Y, emitter GND, kollektor → 1N4148 → DC-jel: reteszelve a DC-jelet is LOW-ra húzza |
+| 1 | Dióda | 1N4148 | | DC-retesz: anód a DC-jel (4. ér), katód a Q_e kollektora |
 | 1 | Ellenállás | 1 MΩ | | DC-retesz: Q_d bázis–emitter (N3–X) |
 | 1 | Kondenzátor | 680 nF, X7R kerámia vagy fólia, ≥ 10 V | | DC-retesz: Q_d bázis–emitter (N3–X); ez adja a ~25–45 ms-os késleltetést, és a Q_b kikapcsolási tranziense sem billenti be |
 | 1 | Ellenállás | 220 kΩ | | DC-retesz: X → 1N4148 → DC-jel |
@@ -124,9 +128,9 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 
 **ESP-panel oldalon:** D7 → **1 kΩ** → csatlakozó 3; D0: **47 kΩ** felhúzó a 3V3-ra és **100 nF** a GND-re (a hangszórórelék korábbi BC337 / 470 Ω / 10k meghajtója elmarad: a relés panelen a Q_a kapcsol).
 
-**DC-retesz:** a Q_b DC-nél azonnal bont; ha a DC ~25–45 ms-nál tovább tart (0–70 °C), a retesz a Q_a kapuját ~0,75 V-ra húzza, és a relék a DC megszűnése után is kint maradnak (lefagyott ESP mellett is). Feloldás: a D7 LOW-ra megy (kikapcsolás–bekapcsolás, áramtalanítás, ESP-újraindulás). A DC-jelet (D0) nem tartja lent, így a C3 indulása rendben marad. 20 ms-nál rövidebb zavarra nem reteszel. Részletek: README, Hangszóróvédő.
+**DC-retesz:** a Q_b DC-nél azonnal bont; ha a DC ~25–45 ms-nál tovább tart (0–70 °C), a retesz a Q_a kapuját ~0,75 V-ra húzza, és a relék a DC megszűnése után is kint maradnak (lefagyott ESP mellett is). Feloldás: a D7 LOW-ra megy (kikapcsolás–bekapcsolás, áramtalanítás, ESP-újraindulás). Reteszelve a Q_e a DC-jelet is LOW-ra húzza (~0,35–0,55 V), így az ESP minden reteszelést DC-hibaként lát (nincs csendes elnémulás); a D7 LOW-ra a DC-jel ~7 ms alatt felszabadul, a C3 indulását nem zavarja. 20 ms-nál rövidebb zavarra nem reteszel. Részletek: README, Hangszóróvédő.
 
-**DC-érzékelő méretezése** (H11AA4X, 10k + 110 µF): DC-küszöb tipikusan ~2 V, legrosszabb esetben ~3 V; 36 V-os (tápra ragadt LM3886) hibánál ~29 ms alatt jelez, a program 20 ms-os szűrésével és a relé elengedésével együtt ~55–60 ms; 20 Hz-es teljes kivezérlésű zenére nem jelez (5 Hz-es, teljes kivezérlésű infrahangra már kiold).
+**DC-érzékelő méretezése** (H11AA4X, 10k + 110 µF): DC-küszöb ~1,8–2,0 V (H11AA4 legkisebb CTR-jével, 0–70 °C); 36 V-os (tápra ragadt LM3886) hibánál ~33 ms alatt jelez (a Q_b ugyanekkor elenged), a program 20 ms-os szűrésével ~55 ms; 7 Hz-ig a teljes kivezérlésű jelre nem jelez (5 Hz-es, teljes kivezérlésű infrahangra már kiold). Szimulációval ellenőrizve (README).
 
 ## 3b. Biztosítékok az erősítők ±36 V-os tápján (4 ág)
 
@@ -249,9 +253,9 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 | 2 | SS14 Schottky dióda (vagy 1N5819) | [hestore](https://www.hestore.hu/prod_10039694.html) | 1 |
 | 4 | 1N4007 dióda | | 3, 3a (RL1, RL2, 2 × Finder) |
 | 3 | BC337 NPN tranzisztor (a LED-hez BC547 is jó) | | 3, 6 |
-| 1 | 1N4148 dióda | | 3a (DC-retesz) |
+| 2 | 1N4148 dióda | | 3a (DC-retesz) |
 | 1 | 2N3906 PNP tranzisztor | | 3a (DC-retesz) |
-| 1 | BC546B NPN tranzisztor | | 3a (DC-retesz) |
+| 2 | BC546B NPN tranzisztor | | 3a (DC-retesz: Q_c, Q_e) |
 | 2 | IRLU024NPBF logikai szintű N-MOSFET | [hestore](https://www.hestore.hu/prod_10046419.html) | 3a |
 | 8 | H11AA4X optocsatoló | [hestore](https://www.hestore.hu/prod_10052412.html) | 3a, 4 |
 | 4 | 1N4749A Zener (24 V, 1 W) | [hestore](https://www.hestore.hu/prod_10045987.html) | 4b |
