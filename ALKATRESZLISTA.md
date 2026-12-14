@@ -53,32 +53,83 @@ Rövidítések: „0,6 W” = 0207-es fémréteg ellenállás; „ker.” = ker�
 |---|---|---|---|---|
 | 2 | RL1 (hálózat), RL2 (NTC áthidalás) | (meglévő) | | 12 V-os tekercs a RELÉTÁP-ról |
 | 1 | NTC | 30 Ω (meglévő) | | melegszik: hely körülötte, elkó ne legyen mellette |
-| 2 | Hangszórórelé | Finder 40.52.9.012.0000 (12 V DC, 8 A, DPDT) | | csatornánként egy, a két érintkező sorban; elengedve a hangszóró a földre zár |
-| 3 | NPN tranzisztor | BC337 (TO-92) | | RL1 (D10), RL2 (D5), hangszórórelék (D7) |
+| 2 | NPN tranzisztor | BC337 (TO-92) | | RL1 (D10), RL2 (D5) |
 | 2 | Bázisellenállás | 1 kΩ, 0,6 W | | RL1, RL2 (≤ 150 mA tekercsáramig) |
-| 1 | Bázisellenállás | 470 Ω, 0,6 W | | hangszórórelék (2 × 59 mA) |
-| 3 | Lehúzó ellenállás | 10 kΩ, 0,6 W | | bázis → GND: reset alatt nem húznak be a relék |
-| 4 | Szabadonfutó dióda | 1N4007 | | tekercsenként egy (RL1, RL2, 2 × Finder) |
+| 2 | Lehúzó ellenállás | 10 kΩ, 0,6 W | | bázis → GND: reset alatt nem húznak be a relék |
+| 2 | Szabadonfutó dióda | 1N4007 | | RL1, RL2 tekercsén |
+
+A hangszórórelék és a DC-érzékelő külön, **relés panelen** vannak (lásd 3a).
+
+## 3a. Relés panel: hangszórórelék és DC-érzékelő (végleges)
+
+A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-panellel egy 4 pólusú kábel köti össze. **Szakadásbiztos:** a kábel bármely erének szakadásakor (vagy kihúzott csatlakozónál) a hangszórórelék elengednek, ill. nem húznak be; DC a kimeneten a reléket **hardveresen** is azonnal elengedi (az ESP-től függetlenül), és az ESP is jelzi (D0 LOW → mentett súlyos hiba, RL1 KI).
+
+```
+ Relés panel                                                       4 pólusú csatlakozó
+  +12V (1) ──┬── Finder L tekercs ─┐   (tekercsenként 1N4007 + 330 Ω sorban, a tekerccsel párhuzamosan)
+             └── Finder R tekercs ─┤
+                                   D
+                    Q_a IRLU024N G ──[100 Ω]──┬── (3) HANGSZÓRÓ BE ◄── ESP D7 ──[1k]
+                                   S          └─[100k]── GND
+                                   D
+                    Q_b IRLU024N G ───────────┬── (4) DC-JEL ──► ESP D0 (47k felhúzó a 3V3-ra, 100 nF a GND-re)
+                                   S          ├─[1M]── GND
+                                   │          ├─[10 nF]── GND   (opcionális)
+                                   │          └── H11AA4X (bal, jobb) 5. láb (kollektor)
+  GND (2) ─────────────────────────┴───────────── H11AA4X (bal, jobb) 4. láb (emitter)
+
+ DC-érzékelő, csatornánként:
+  erősítő kimenet ──[10k]──┬── (+)220µF(−)──(−)220µF(+) ──┬── erősítő hangszóróföld
+                           └────── H11AA4X 1–2 (LED-pár) ──┘
+  H11AA4X 3. és 6. láb (bázis): szabadon
+```
+
+| Db | Alkatrész | Érték / típus | Hol kapható | Megjegyzés |
+|---|---|---|---|---|
+| 2 | Hangszórórelé | Finder 40.52.9.012.0000 (12 V DC, 8 A, DPDT) | | csatornánként egy, a két érintkező sorban; elengedve a hangszóró a földre zár |
+| 2 | Szabadonfutó dióda | 1N4007 | | a két Finder tekercsén, egy-egy 330 Ω-mal sorban (katód a +12 V felé) |
+| 2 | Kioltó ellenállás | 330 Ω, 0,6 W | | a dióddal sorban: gyorsabb relé-elengedés (≈ 2,5× gyorsabb tekercsáram-lecsengés), a drainen max. ≈ 36 V (IRLU024N: 55 V). Finder 40.52.9.012: 220 Ω, 55 mA |
 | 2 | Biztosíték + tartó | T 4 A, 5×20 mm, lomha | | a Finder 22-es lába és az **erősítő** hangszóróföldje közé |
+| 2 | Logikai szintű N-MOSFET | IRLU024NPBF (I-Pak: 1 G, 2 D, 3 S, fül = D) | [hestore](https://www.hestore.hu/prod_10046419.html) | Q_a (D7 vezérli), Q_b (a DC-jel vezérli); U<sub>GS(th)</sub> 1,0–2,0 V; a fülek ne érjenek egymáshoz / a GND-hez |
+| 1 | Kapuellenállás | 100 Ω | | Q_a kapuja és a csatlakozó 3. lába között |
+| 1 | Kapu-lehúzó | 100 kΩ | | Q_a kapu → GND: szakadt vezérlésnél KI |
+| 1 | Kapu-lehúzó | 1 MΩ | | Q_b kapu → GND: szakadt DC-jelnél KI; a 47k felhúzóval ~3,15 V (a C3 indulásához HIGH) |
+| 1 | Kondenzátor (opcionális) | 10 nF kerámia | | Q_b kapu → GND: a kábel relés panel felőli végén is szűri a zavartüskéket; a hardveres leválasztást csak néhány µs-mal lassítja |
+| 2 | Optocsatoló | H11AA4X | [hestore](https://www.hestore.hu/prod_10052412.html) | csatornánként egy; kimenetek közösítve; **bázis (6. láb) szabadon** |
+| 2 | Soros ellenállás | 10 kΩ, 0,6 W | | erősítő kimenet → optó LED; 36 V-os hibánál 0,13 W |
+| 4 | Kondenzátor | 220 µF / 25 V elkó | | csatornánként 2 db szembekötve (≈ 110 µF bipoláris), a LED-párral párhuzamosan; τ ≈ 1,1 s |
+| 1 | Csatlakozó (panel) | JT-A1250WV-4P (1,25 mm, 4 pólus) | [hestore](https://www.hestore.hu/prod_10035291.html) | 1 = +12 V, 2 = GND, 3 = hangszóró be (D7), 4 = DC-jel (D0); az ESP-panelen is egy |
+| 1 | Kábel | 4 pólusú ház (JT-A1250H-4P) + krimpelt érintkezők, vagy szerelt kábel | | ~10 cm |
+
+**ESP-panel oldalon:** D7 → **1 kΩ** → csatlakozó 3; D0: **47 kΩ** felhúzó a 3V3-ra és **100 nF** a GND-re (a hangszórórelék korábbi BC337 / 470 Ω / 10k meghajtója elmarad: a relés panelen a Q_a kapcsol).
+
+**DC-érzékelő méretezése** (H11AA4X, 10k + 110 µF): DC-küszöb tipikusan ~2 V, legrosszabb esetben ~3 V; 36 V-os (tápra ragadt LM3886) hibánál ~29 ms alatt jelez, a program 20 ms-os szűrésével és a relé elengedésével együtt ~55–60 ms; 20 Hz-es teljes kivezérlésű zenére nem jelez (5 Hz-es, teljes kivezérlésű infrahangra már kiold).
+
+## 3b. Biztosítékok az erősítők ±36 V-os tápján (4 ág)
+
+Ágonként egy lomha olvadóbiztosíték: a pufferkondenzátorok **után**, az erősítőpanel **előtt**. Az erősítőpanel saját kondenzátorai (1000 µF + 22 µF + 4,7 µF ágonként) a helyükön maradnak. A tápfigyelés optói a biztosíték **után** figyelnek (kiolvadáskor „nincs táp” mentett hiba, hangszórók és RL1 KI; a firmware nem változik).
+
+| Db | Alkatrész | Érték / típus | Hol kapható | Megjegyzés |
+|---|---|---|---|---|
+| 4 | Biztosíték | ESKA 5×20 T 3,15 A (lomha, üveg, 250 V AC, 35 A megszakítóképesség) | [hestore](https://www.hestore.hu/prod_10023715.html) | ágonként; feszültségesés max. 100 mV névleges áramon. Néhány tartalék is legyen. Kerámia, 1500 A megszakítóképességű változat: Optifuse TCD-3.15A ([hestore](https://www.hestore.hu/prod_10052270.html)). 4 Ω-os hangfalhoz T 4 A: ESKA 522.523 ([hestore](https://www.hestore.hu/prod_10023716.html)) |
+| 4 | Biztosítéktartó | PROFFUSE ZH32, fedeles, 5×20 mm, 6 A, 250 V, 20 mΩ | [hestore](https://www.hestore.hu/prod_10050328.html) | a lábkiosztást és a furatméretet a NyÁK-terv előtt egy példányon ellenőrizd |
+
+- 8 Ω-on teljes kivezérlésnél ágonként ~1,4 A az átlagáram; a lomha biztosíték kibírja az 1000 µF bekapcsolási töltőáramát és kikapcsoláskor az LM3886 áramkorlátos rövidzárát (Finder 22-es érintkező, 3. pont).
+- A biztosíték ellenállása tipikusan 20–40 mΩ (gyártói adatlap): a hangra nincs hallható hatása.
 
 ## 4. Optós bemenetek (8 × H11AA4X)
 
-H11AA4X ([hestore](https://www.hestore.hu/prod_10052412.html), DIP-6, CTR ≥ 100% @ 10 mA). Bekötés mind a 8 helyen: **1–2** LED-pár (polaritás nélkül), **3** nincs bekötve, **4** emitter → ESP GND, **5** kollektor → ESP láb, **6** szabadon vagy 1 MΩ-mal a 4-re.
+H11AA4X ([hestore](https://www.hestore.hu/prod_10052412.html), DIP-6, CTR ≥ 100% @ 10 mA). Bekötés mind a 8 helyen: **1–2** LED-pár (polaritás nélkül), **3** nincs bekötve, **4** emitter → ESP GND, **5** kollektor → ESP láb, **6** (bázis): a DC-érzékelőnél **szabadon**, a többinél 1 MΩ-mal a 4-re.
 
 | Db | Alkatrész | Érték / típus | Megjegyzés |
 |---|---|---|---|
-| 8 | Optocsatoló | H11AA4X | 2 DC-érzékelő, 4 tápfigyelés, 1 hálózatfigyelés, 1 trigger |
-| 8 | Ellenállás (opcionális) | 1 MΩ | 6. láb (bázis) → 4. láb (emitter), zavarvédelem |
+| 8 | Optocsatoló | H11AA4X | 2 DC-érzékelő (a relés panelen, 3a), 4 tápfigyelés, 1 hálózatfigyelés, 1 trigger |
+| 6 | Ellenállás | 1 MΩ | 6. láb (bázis) → 4. láb (emitter), zavarvédelem: tápfigyelés (4), hálózat (1), trigger (1); a DC-érzékelőn **nem** (csökkentené az érzékenységét) |
 | 8 | Foglalat (opcionális) | DIP-6 | |
 
 ### 4a. DC-érzékelő (hangszóróvédő), D0
 
-| Db | Alkatrész | Érték / típus | Megjegyzés |
-|---|---|---|---|
-| 2 | Soros ellenállás | 22 kΩ, 0,6 W | erősítő kimenet → optó LED; 36 V-os hibánál 59 mW |
-| 2 | Kondenzátor | 47 µF **bipoláris**, ≥ 25 V (vagy 2 × 100 µF / 25 V elkó szembekötve) | a LED-párral párhuzamosan; τ = 1,03 s |
-| 1 | Felhúzó | 47 kΩ, 0,6 W | 3V3 → D0 (C3-on a D0 induláskor HIGH kell) |
-| 1 | Szűrő | 100 nF ker. | D0 → GND |
+A relés panelen van (lásd **3a**); az ESP-panelen csak a D0 47 kΩ-os felhúzója és 100 nF-os szűrője.
 
 ### 4b. Erősítő-tápfigyelés, D2 (bal) és D6 (jobb)
 
@@ -130,8 +181,9 @@ H11AA4X ([hestore](https://www.hestore.hu/prod_10052412.html), DIP-6, CTR ≥ 10
 |---|---|---|
 | 1 | 230 V be + RL1 kimenet (trafó felé), N | csavaros, 5,08 / 7,5 mm, hálózati besorolású |
 | 1 | 9 V AC | csavaros 2 pólus |
-| 4 | Hangszóró: erősítő kimenet be (bal / jobb), hangszóró ki (bal / jobb) | csavaros, nagy áramú (≥ 10 A) |
-| 2 | Hangszóróföld (bal / jobb), DC-érzékelő bemenet | csavaros |
+| 4 | Hangszóró: erősítő kimenet be (bal / jobb), hangszóró ki (bal / jobb) | csavaros, nagy áramú (≥ 10 A), a relés panelen |
+| 2 | Hangszóróföld (bal / jobb) | csavaros (a relés panelen) |
+| 2 | ESP-panel ↔ relés panel | JT-A1250WV-4P (lásd 3a) |
 | 2 | Erősítő-tápfigyelés (bal / jobb: +36 V, föld, −36 V) | 3 pólusú csavaros |
 | 1 | Trigger 12 V | 2 pólus (vagy 3,5 mm jack) |
 | 1 | Gomb, LED | 4 pólusú tüskesor / JST |
@@ -141,24 +193,100 @@ H11AA4X ([hestore](https://www.hestore.hu/prod_10052412.html), DIP-6, CTR ≥ 10
 
 | Érték | Db |
 |---|---|
-| 470 Ω | 1 |
-| 1 kΩ | 3 (RL1, RL2 bázis; D6 soros) + 1 (LED) |
+| 100 Ω | 1 (Q_a kapu, relés panel) |
+| 330 Ω | 2 (Finder tekercskioltás, relés panel) |
+| 1 kΩ | 3 (RL1, RL2 bázis; D6 soros) + 1 (LED) + 1 (D7 soros) |
 | 2,2 kΩ | 5 (4 tápfigyelés, 1 trigger) |
 | 4,7 kΩ | 1 (LED-tranzisztor bázis) |
-| 10 kΩ | 3 (relé lehúzó) + 1 (LED lehúzó) + 3 (D3, D8, D9 felhúzó) |
-| 22 kΩ | 2 |
+| 10 kΩ | 2 (RL1, RL2 lehúzó) + 1 (LED lehúzó) + 3 (D3, D8, D9 felhúzó) + 2 (DC-érzékelő, relés panel) |
+| 100 kΩ | 1 (Q_a kapu-lehúzó) |
 | 43 kΩ (0,6 W, ≥ 200 V) | 4 (3 hálózat, 1 felhúzó) |
 | 47 kΩ | 3 (D0, D2, D6) |
-| 1 MΩ (opcionális) | 8 |
+| 1 MΩ | 6 (optó bázisok) + 1 (Q_b kapu-lehúzó) |
 | 100 nF ker. | ~9 (D0, D2, D6, D8, D9, W04M, ESP-puffer, XIAO) |
+| 10 nF ker. | 1 (Q_b kapu, opcionális) |
 | 10 µF | 3 (TSR be / ki, XIAO) |
-| 47 µF bipoláris, ≥ 25 V | 2 |
+| 220 µF / 25 V | 4 (DC-érzékelő, páronként szembekötve) |
 | 3300 µF / 25 V | 1 (relék) |
 | 2200 µF / 25 V | 1 (ESP, külön puffer) |
+
+## 9. Teljes beszerzési lista (összesítve)
+
+A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 V-os trafó, RL1, RL2, NTC, nyomógomb, LED, az erősítők) nincsenek benne. Ellenállás: 0207-es fémréteg, 0,6 W, ha másképp nincs jelölve.
+
+**Félvezetők, modulok**
+
+| Db | Alkatrész | Hol kapható | Hol van |
+|---|---|---|---|
+| 1 | Seeed XIAO ESP32-C3 **vagy** XIAO ESP32-S3 | | 2 |
+| 1 | Traco TSR 1-2450 (5 V / 1 A) | [hestore](https://www.hestore.hu/prod_10040721.html) | 1 |
+| 1 | W04M hídegyenirányító | [hestore](https://www.hestore.hu/prod_10026527.html) | 1 |
+| 2 | SS14 Schottky dióda (vagy 1N5819) | [hestore](https://www.hestore.hu/prod_10039694.html) | 1 |
+| 4 | 1N4007 dióda | | 3, 3a (RL1, RL2, 2 × Finder) |
+| 3 | BC337 NPN tranzisztor (a LED-hez BC547 is jó) | | 3, 6 |
+| 2 | IRLU024NPBF logikai szintű N-MOSFET | [hestore](https://www.hestore.hu/prod_10046419.html) | 3a |
+| 8 | H11AA4X optocsatoló | [hestore](https://www.hestore.hu/prod_10052412.html) | 3a, 4 |
+| 4 | 1N4749A Zener (24 V, 1 W) | [hestore](https://www.hestore.hu/prod_10045987.html) | 4b |
+
+**Relék, hőkapcsolók, biztosítékok**
+
+| Db | Alkatrész | Hol kapható | Hol van |
+|---|---|---|---|
+| 2 | Finder 40.52.9.012.0000 hangszórórelé (12 V DC) | | 3a |
+| 2 | TOMIC AM03-80 hőkapcsoló (NC, 80 °C) | [hestore](https://www.hestore.hu/prod_10032241.html) | 5 |
+| 1 | Biztosíték T 100 mA, 5×20 mm, lomha (9 V-os trafó primer) | | 1 |
+| 2 | Biztosíték T 4 A, 5×20 mm, lomha: ESKA 522.523 (Finder 22-es láb) | [hestore](https://www.hestore.hu/prod_10023716.html) | 3a |
+| 4 | Biztosíték T 3,15 A, 5×20 mm, lomha: ESKA (±36 V tápágak) | [hestore](https://www.hestore.hu/prod_10023715.html) | 3b |
+| 7 | Biztosítéktartó PROFFUSE ZH32, fedeles, 5×20 mm, 6 A / 250 V (1 primer + 2 Finder + 4 tápág) | [hestore](https://www.hestore.hu/prod_10050328.html) | 1, 3a, 3b |
+| – | Tartalék biztosítékok: néhány T 3,15 A és T 4 A | | |
+
+**Ellenállások**
+
+| Db | Érték | Hol van |
+|---|---|---|
+| 1 | 100 Ω | Q_a kapu (3a) |
+| 2 | 330 Ω | Finder tekercskioltás, a 1N4007-tel sorban (3a) |
+| 5 | 1 kΩ | RL1, RL2 bázis; D6 soros; D7 soros; LED (a LED-hez igazítsd) |
+| 5 | 2,2 kΩ | 4 tápfigyelés, 1 trigger |
+| 1 | 4,7 kΩ | LED-tranzisztor bázis |
+| 8 | 10 kΩ | RL1, RL2 lehúzó; LED lehúzó; D3, D8, D9 felhúzó; 2 DC-érzékelő (3a) |
+| 4 | 43 kΩ, **≥ 200 V üzemi feszültség** | 3 hálózatfigyelés, 1 felhúzó (4c) |
+| 3 | 47 kΩ | D0, D2, D6 felhúzó |
+| 1 | 100 kΩ | Q_a kapu-lehúzó (3a) |
+| 7 | 1 MΩ | 6 optó bázis, 1 Q_b kapu-lehúzó |
+
+**Kondenzátorok**
+
+| Db | Érték | Hol van |
+|---|---|---|
+| 9 | 100 nF / 50 V ker. | W04M, ESP-puffer, XIAO, D0, D2, D6, D8, D9 (+1 tartalék) |
+| 1 | 10 nF ker. (opcionális) | Q_b kapu (3a) |
+| 3 | 10 µF / 25 V (ker. vagy elkó) | TSR be / ki, XIAO |
+| 4 | 220 µF / 25 V elkó | DC-érzékelő, páronként szembekötve (3a) |
+| 1 | 2200 µF / 25 V elkó (105 °C) | ESP-puffer |
+| 1 | 3300 µF / 25 V elkó (105 °C) | relék puffere |
+
+**Csatlakozók, mechanika**
+
+| Db | Alkatrész | Hol van |
+|---|---|---|
+| 2 | JT-A1250WV-4P panelcsatlakozó ([hestore](https://www.hestore.hu/prod_10035291.html)) | ESP-panel ↔ relés panel |
+| 2 | JT-A1250H-4P ház + krimpelt érintkezők (vagy szerelt kábel, ~10 cm) | 3a |
+| 1 | Hálózati csavaros sorkapocs, 5,08 / 7,5 mm (230 V be, RL1 kimenet, N) | 7 |
+| 1 | 2 pólusú csavaros (9 V AC) | 7 |
+| 4 | Nagy áramú (≥ 10 A) csavaros hangszóró-csatlakozó (erősítő be / hangszóró ki, bal / jobb) | relés panel |
+| 2 | Csavaros hangszóróföld (bal / jobb) | relés panel |
+| 2 | 3 pólusú csavaros (tápfigyelés: +36 V, föld, −36 V) | 7 |
+| 1 | 2 pólusú (vagy 3,5 mm jack) trigger | 7 |
+| 1 | 4 pólusú tüskesor / JST (gomb, LED) | 7 |
+| 1 | 2 pólusú lehúzható (hőkapcsoló) | 5 |
+| 2 | Tüskesor / aljzat 1 × 7, 2,54 mm (XIAO) | 2 |
+| 8 | DIP-6 foglalat (opcionális) | 4 |
 
 ## Megjegyzések a NyÁK-hoz
 
 - **Földek:** az ESP GND és az erősítők hangszóróföldje **nincs összekötve**; csak az optókon és a relé-érintkezőkön át „találkoznak”.
 - **Hálózati rész:** ≥ 6 mm távolság (marással), vastag pályák, csavaros csatlakozók.
 - **Hangszóró-pályák:** ≥ 3 mm széles (vagy kétoldalt), a relék a csatlakozóhoz közel.
-- **Első bekapcsolás:** ágankénti ellenőrzés (tápfigyelés: egy ág megszakítása → „nincs táp”; DC-érzékelő: 9 V-os elem a 22k-n át, mindkét polaritással → DC-hiba, utána gombbal nyugtázni, a trigger figyelést visszakapcsolni).
+- **Első bekapcsolás:** ágankénti ellenőrzés (tápfigyelés: egy ág megszakítása → „nincs táp”; DC-érzékelő: 9 V-os elem a 10k-n át, mindkét polaritással → a hangszórórelék azonnal elengednek és DC-hiba, utána gombbal nyugtázni, a trigger figyelést visszakapcsolni; a 4 pólusú kábel kihúzása → a hangszórórelék elengednek).
+- **Relés panel:** a két IRLU024N fülét (drain) ne kösd a GND-hez, és ne érjenek egymáshoz.

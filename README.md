@@ -25,14 +25,14 @@ A program elején öt kapcsoló van:
 
 | Láb | GPIO | Funkció | Bekötés | Megjegyzés |
 |---|---|---|---|---|
-| D0 | 2 | DC-érzékelő (hangszóróvédő) | 2 × H11AA4X (vagy LTV-814) kimenete közösítve a GND-re, 47k felhúzó a 3V3-ra, 100 nF a GND-re | LOW = DC. Indítási láb, induláskor HIGH kell: a 47k felhúzó biztosítja |
+| D0 | 2 | DC-érzékelő (hangszóróvédő) | a relés panel DC-jele (2 × H11AA4X közösítve, 1M lehúzó, Q_b kapu), 47k felhúzó a 3V3-ra, 100 nF a GND-re | LOW = DC. Indítási láb, induláskor HIGH kell: a 47k felhúzó biztosítja |
 | D1 | 3 | LED | tranzisztorral | HIGH = világít |
 | D2 | 4 | Bal erősítő táp | 2 optó (+ és − ág) sorban a GND-re, 47k felhúzó, 100 nF | LOW = mindkét ág rendben |
 | D3 | 5 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
 | D4 | 6 | Hálózatfigyelés (RL1 után) | H11AA4X + 3 × 43k (vagy CNY17-3 + DB106), 43k felhúzó | LOW = van hálózat |
 | D5 | 7 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
 | D6 | 21 | Jobb erősítő táp | mint a D2, de 1k soros ellenállással | UART TX láb (ezért az 1k) |
-| D7 | 20 | Hangszórórelék (bal + jobb) | BC337: 470 Ω a bázisra, 10k lehúzó | UART RX láb |
+| D7 | 20 | Hangszórórelék (bal + jobb) | 1k soros ellenállás → relés panel, Q_a (IRLU024N) kapuja | UART RX láb |
 | D8 | 8 | Hűtőborda-hőkapcsoló | 2 × AM03-80 (NC) sorban a GND-re, 10k felhúzó, 100 nF | HIGH = túlmelegedés / szakadás. Indítási láb, de normál indításnál közömbös |
 | D9 | 9 | **Gomb** | a GND-re (felhúzó) | A BOOT gombbal párhuzamos: induláskor ne legyen nyomva |
 | D10 | 10 | RL1 (hálózat a trafóra) | tranzisztor, bázison lehúzó | |
@@ -59,14 +59,14 @@ A program elején öt kapcsoló van:
 
 | Láb | GPIO | Funkció | Bekötés | Megjegyzés |
 |---|---|---|---|---|
-| D0 | 1 | DC-érzékelő (hangszóróvédő) | 2 × H11AA4X (vagy LTV-814) kimenete közösítve a GND-re, 47k felhúzó, 100 nF | LOW = DC |
+| D0 | 1 | DC-érzékelő (hangszóróvédő) | a relés panel DC-jele (2 × H11AA4X közösítve, 1M lehúzó, Q_b kapu), 47k felhúzó, 100 nF | LOW = DC |
 | D1 | 2 | LED | tranzisztorral | HIGH = világít |
 | D2 | 3 | Bal erősítő táp | 2 optó (+ és − ág) sorban a GND-re, 47k felhúzó, 100 nF | LOW = mindkét ág rendben |
 | D3 | 4 | Trigger | optó a GND-re, 10k felhúzó | LOW = aktív |
 | D4 | 5 | Hálózatfigyelés (RL1 után) | H11AA4X + 3 × 43k (vagy CNY17-3 + DB106), 43k felhúzó | LOW = van hálózat |
 | D5 | 6 | RL2 (NTC áthidalás) | tranzisztor, bázison lehúzó | |
 | D6 | 43 | Jobb erősítő táp | mint a D2, de 1k soros ellenállással | UART TX láb (ezért az 1k) |
-| D7 | 44 | Hangszórórelék (bal + jobb) | BC337: 470 Ω a bázisra, 10k lehúzó | UART RX láb |
+| D7 | 44 | Hangszórórelék (bal + jobb) | 1k soros ellenállás → relés panel, Q_a (IRLU024N) kapuja | UART RX láb |
 | D8 | 7 | Hűtőborda-hőkapcsoló | 2 × AM03-80 (NC) sorban a GND-re, 10k felhúzó, 100 nF | HIGH = túlmelegedés / szakadás |
 | D9 | 8 | **Gomb** | a GND-re (felhúzó) | |
 | D10 | 9 | RL1 (hálózat a trafóra) | tranzisztor, bázison lehúzó | |
@@ -125,23 +125,35 @@ Az ellenállások 0,6 W-osak. A hálózati és a 3,3 V-os oldal között legalá
 
 *Csak `AMP_PROTECTION true` mellett.*
 
-DC-érzékelő csatornánként (LTV814 / PC814: AC-bemenetű optó, mindkét polaritást érzékeli):
+A hangszórórelék és a DC-érzékelő **külön relés panelen** vannak (a Thiele-tagok mellett), az ESP-panellel egy 4 pólusú kábel (JT-A1250WV-4P) köti össze. Alkatrészek: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3a.
 
 ```
- erősítő kimenet ──[22k 0,25 W]──┬──────── LTV814 1
-                                 │
-                          47 µF bipoláris   (vagy 2×100 µF/16 V szembekötve)
-                                 │
- erősítő föld ───────────────────┴──────── LTV814 2
+ Relés panel                                                       4 pólusú csatlakozó
+  +12V (1) ──┬── Finder L tekercs ─┐   (tekercsenként 1N4007 + 330 Ω sorban, a tekerccsel párhuzamosan)
+             └── Finder R tekercs ─┤
+                                   D
+                    Q_a IRLU024N G ──[100 Ω]──┬── (3) HANGSZÓRÓ BE ◄── ESP D7 ──[1k]
+                                   S          └─[100k]── GND
+                                   D
+                    Q_b IRLU024N G ───────────┬── (4) DC-JEL ──► ESP D0 (47k felhúzó a 3V3-ra, 100 nF a GND-re)
+                                   S          ├─[1M]── GND
+                                   │          ├─[10 nF]── GND   (opcionális)
+                                   │          └── H11AA4X (bal, jobb) 5. láb (kollektor)
+  GND (2) ─────────────────────────┴───────────── H11AA4X (bal, jobb) 4. láb (emitter)
 
- 3V3 ──[47k]──┬── D0 ──[100 nF]── GND       D7 ──[470]──┬── B (NPN, pl. BC337)
-              ├── LTV814 4 (bal)                         └─[10k]── GND
-              └── LTV814 4 (jobb)            C ── hangszórórelék tekercse (+ dióda tekercsenként) ── relétáp
-   LTV814 3 (mindkettő) ── ESP GND           E ── GND
+ DC-érzékelő, csatornánként (H11AA4X: AC-bemenetű optó, mindkét polaritást érzékeli):
+  erősítő kimenet ──[10k]──┬── (+)220µF(−)──(−)220µF(+) ──┬── erősítő hangszóróföld
+                           └────── H11AA4X 1–2 (LED-pár) ──┘
+  H11AA4X 3. és 6. láb (bázis): szabadon
 ```
 
-- Szűrő: 22k × 47 µF ≈ 0,15 Hz; zene (20 Hz-en teljes kivezérlés is) nem kapcsol le, a tápra ragadt kimenet (±36 V) kb. 35–50 ms alatt jelez, a program szűrésével együtt kb. 60–70 ms alatt válnak le a hangszórók. DC-küszöb a 47k felhúzóval (és a belső felhúzóval) tipikusan kb. 3,5 V, a leggyengébb LTV814-gyel kb. 13 V (LTV-814A-val kb. 6 V).
-- A két optó kimenete közösítve: bármelyik csatornán DC = LOW. A D0 C3-on indítási láb (GPIO2), ezért a felhúzó kötelező, és induláskor nem lehet LOW (bekapcsolatlan erősítőnél az optók nem vezetnek).
+- **Két MOSFET sorban:** a hangszórórelék csak akkor húznak be, ha az ESP kéri (D7 → Q_a) **és** nincs DC (a DC-jel ~3,15 V → Q_b vezet).
+- **DC a kimeneten:** az optó a DC-jelet LOW-ra húzza → Q_b **hardveresen azonnal** elengedi a reléket (lefagyott ESP mellett is), és az ESP is látja (D0 LOW → a hangszórók és a relék KI, mentett súlyos hiba).
+- **Szakadásbiztos:** a kábel bármely erének szakadásakor, vagy kihúzott csatlakozónál a hangszórórelék elengednek / nem húznak be: +12 V (1) → nincs tekercsáram; GND (2) → nincs visszatérő út; hangszóró be (3) → a 100k lezárja Q_a-t; DC-jel (4) → az 1M lezárja Q_b-t. (A DC-jel szakadását az ESP nem látja; ilyenkor egyszerűen nincs hang.)
+- Szűrő: 10k × 110 µF (2 × 220 µF szembekötve) ≈ 1,1 s; 20 Hz-es teljes kivezérlésű zenére nem jelez (5 Hz-es teljes kivezérlésű infrahangra már igen). A tápra ragadt kimenet (±36 V) kb. 29 ms alatt jelez, a program szűrésével együtt kb. 55–60 ms alatt válnak le a hangszórók (a hardveres Q_b ennél is hamarabb). DC-küszöb tipikusan kb. 2 V, legrosszabb esetben kb. 3 V.
+- A két optó kimenete közösítve: bármelyik csatornán DC = LOW. A D0 C3-on indítási láb (GPIO2): a 47k felhúzó és az 1M lehúzó ~3,15 V-ot ad (HIGH), a relés panel tápja mellett is.
+- Opcionális: a relés panelen a Q_b kapujára 10 nF a GND-re: a 10 cm-es kábel relés panel felőli végén is kiszűri a zavartüskéket (a hardveres leválasztást csak néhány µs-mal lassítja).
+- Az IRLU024N fülei (drain) ne érjenek egymáshoz és a GND-hez.
 - Hangszórórelé: Finder 40.52 (8 A, DPDT), csatornánként egy. ±36 V-on egy érintkező kb. 3 A DC-t szakít meg biztosan, két sorba kötött érintkező 8 A-t (adatlap, H 40 görbe); ±35 V fölött a soros bekötést az Elliott Sound Products is javasolja. Elengedett relénél a hangszóró a földre záródik (ív esetén is védve marad):
 
   ```
@@ -154,7 +166,8 @@ DC-érzékelő csatornánként (LTV814 / PC814: AC-bemenetű optó, mindkét pol
 
   - A T 4 A (lomha, 5×20 mm) biztosíték kötelező: ha bekapcsoláskor a végfok kimenete már a tápon ragadt, a 22-es érintkező rövidre zárná; a biztosíték kiolvad, utána a DC-érzékelő jelez, és a program a hálózatot (RL1) is lekapcsolja. Lomha kell, mert zene közbeni kikapcsoláskor az LM3886 a tápfeszültség lecsengéséig (~1 s) a rövidzárba játszik (a saját áramkorlátja ezt bírja).
   - A 22-es láb és a biztosíték az **erősítő hangszóróföldjére** menjen, ne az ESP GND-jére: a két föld csak az optókon és a relé-érintkezőkön át találkozhat (különben földhurok és nincs leválasztás). A hangszóró-vezetékek a NYÁK-on vastagok legyenek, és tartsanak távolságot a 3,3 V-os résztől.
-- A relé-tranzisztor bázisán 10k lehúzó: reset alatt a hangszórók biztosan le vannak választva. A 470 Ω-os bázisellenállással a BC337 két Finder tekercsét (2 × 59 mA) telítésben kapcsolja.
+- **Relétekercs kioltása (gyors elengedés):** tekercsenként **1N4007 + 330 Ω sorban**, a tekerccsel párhuzamosan (a dióda katódja a +12 V felé), nem sima dióda. A sima szabadonfutó dióda lelassítja az elengedést (a Finder adatlapja is jelzi), ilyenkor az érintkezők lassabban nyílnak és DC-hibánál tovább ég az ív; az ellenállás ~2,5-szer gyorsabban oltja ki a tekercsáramot (τ = L / (220 Ω + 330 Ω) a sima dióda L / 220 Ω-ja helyett). Az ESP Project 33 is így csinálja (ott 24 V-os relével 7,2 ms helyett 3,5 ms). Méretezés a Finder 40.52.9.012-höz (220 Ω, 55 mA; 14 V-os RELÉTÁP-on legfeljebb 64 mA): kikapcsoláskor a MOSFET drainjén legfeljebb 14 V + 64 mA × 330 Ω + 0,7 V ≈ **36 V**, az IRLU024N 55 V-os határa alatt. Nagyobb ellenállás gyorsabb, de 470 Ω fölött már kicsi a tartalék (~45 V). Az ellenállás 0,6 W-os, nem melegszik (csak elengedéskor folyik rajta áram, néhány ms-ig).
+- Q_a kapuján 100k lehúzó: reset alatt (és szakadt vezérlésnél) a hangszórók biztosan le vannak választva. Az IRLU024N (logikai szintű, U<sub>GS(th)</sub> ≤ 2 V) a 3,3 V-os kapufeszültséggel a két Finder tekercsét (2 × 55 mA, adatlap: 220 Ω) bőven kapcsolja.
 - **Bekapcsolás:** RL1 → 1 s → RL2 → 1 s (`SPK_DELAY_MS`) → hangszórók.
 - **Kikapcsolás, hálózatkiesés, bármilyen hiba:** a hangszórók elsőként (ugyanabban a ms-ban) válnak le.
 - **DC a kimeneten** (20 ms szűrés, `DC_FILTER_MS`): a hangszórók és a relék azonnal KI, hibajelzés (LED, napló, weboldal, Home Assistant). Utána **csak a fizikai gomb** kapcsolhat be (lásd: Súlyos hiba).
@@ -180,6 +193,15 @@ Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik 
 - Működés közben kieső táp (pl. kiolvadt biztosíték, hibás egyenirányító): 50 ms után a hangszórók és a relék azonnal KI, hibajelzés („nincs tápfeszültség: bal / jobb erősítő”); újra **csak a fizikai gomb** kapcsolhat be (lásd: Súlyos hiba).
 - **`AMP_PROTECTION false`, amíg a hangszóróvédő és a tápfigyelés nincs bekötve** (különben a hangszórók nem csatlakoznak, és minden bekapcsolás tápfeszültség-hibával ér véget).
 - A D6 a soros port TX lába: induláskor az ESP kiír rá, ezért kell az 1k soros ellenállás. A D2 a C3-on szabad láb; az S3-on (GPIO3) csak egy külön beégetett eFuse esetén lenne indítási láb (alapból nem).
+
+## Tápági biztosítékok (±36 V)
+
+Az erősítők ±36 V-os tápján **ágonként egy lomha olvadóbiztosíték** (4 db): a pufferkondenzátorok után, az erősítőpanel előtt. Alkatrészek: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3b.
+
+- **Érték: T 3,15 A** (lomha, 5×20 mm). 8 Ω-on teljes kivezérlésnél ágonként ~1,4 A az átlagáram; a lomha karakterisztika kibírja az erősítőpanel 1000 µF-jának bekapcsolási töltőáramát és kikapcsoláskor az LM3886 áramkorlátos rövidzárát (lásd: Hangszóróvédő). 4 Ω-os vagy nagyon kis impedanciájú hangfalhoz T 4 A.
+- **Hangot nem befolyásolja:** a biztosíték ellenállása néhány tized ohm alatt van (tipikusan 20–40 mΩ, a gyártó adatlapja szerint), a gyors áramcsúcsokat az erősítőpanel kondenzátorai adják, az LM3886 tápelnyomása nagy. Fontos a jó érintkezés: minőségi, szorosan záró tartó.
+- **Együttműködés a programmal (nincs firmware-változás):** a tápfigyelés optói a biztosíték **után** figyelnek. Ha egy biztosíték kiolvad, 50 ms után „nincs tápfeszültség” hiba: hangszórók és relék (RL1) KI, mentett súlyos hiba (csak a gombbal kapcsolható be újra). Ha csak az egyik ág olvad ki, a kimenet a másik tápra húzódik: ezt a DC-érzékelő hardveresen is leválasztja.
+- A biztosítékot csak a hiba megszüntetése után cseréld, mindig azonos értékűre és típusúra.
 
 ## Hűtőborda-hőkapcsoló
 
