@@ -145,11 +145,29 @@ A hangszórórelék és a DC-érzékelő **külön relés panelen** vannak (a Th
   erősítő kimenet ──[10k]──┬── (+)220µF(−)──(−)220µF(+) ──┬── erősítő hangszóróföld
                            └────── H11AA4X 1–2 (LED-pár) ──┘
   H11AA4X 3. és 6. láb (bázis): szabadon
+
+ DC-retesz (a relés panelen; N3 = a 3. ér csomópontja, a Q_a 100 Ω-os kapuellenállása előtt):
+  N3 ──┬──────────┬──────────── E  Q_d 2N3906 (PNP)
+       │          │             B ── X
+      1M       680 nF           C ── Y
+       └────┬─────┘
+            X ──────────────────── C  Q_c BC546B (NPN)
+            │                      B ── Y
+            │                      E ── GND
+          220k
+            │
+         1N4148 (anód X felől, katód a DC-jelre = Q_b kapu, 4. ér)
+  Y ──[10k]── GND,  Y ──[10 nF]── GND
 ```
 
 - **Két MOSFET sorban:** a hangszórórelék csak akkor húznak be, ha az ESP kéri (D7 → Q_a) **és** nincs DC (a DC-jel ~3,15 V → Q_b vezet).
 - **DC a kimeneten:** az optó a DC-jelet LOW-ra húzza → Q_b **hardveresen azonnal** elengedi a reléket (lefagyott ESP mellett is), és az ESP is látja (D0 LOW → a hangszórók és a relék KI, mentett súlyos hiba).
-- **Szakadásbiztos:** a kábel bármely erének szakadásakor, vagy kihúzott csatlakozónál a hangszórórelék elengednek / nem húznak be: +12 V (1) → nincs tekercsáram; GND (2) → nincs visszatérő út; hangszóró be (3) → a 100k lezárja Q_a-t; DC-jel (4) → az 1M lezárja Q_b-t. (A DC-jel szakadását az ESP nem látja; ilyenkor egyszerűen nincs hang.)
+- **DC-retesz (hardveres):** a Q_b DC-nél azonnal bont; ha a DC kb. **25–45 ms**-nál tovább tart (0–70 °C), a PNP+NPN retesz (Q_d, Q_c) a Q_a kapuját ~0,75 V-ra húzza, és a relék akkor is kint maradnak, ha a DC megszűnik, lefagyott (D7-et HIGH-on tartó) ESP mellett is. **Feloldás:** a D7 LOW-ra megy (≥ 1 ms elég): kikapcsolás–bekapcsolás, áramtalanítás vagy az ESP újraindulása (a retesz a D7-ből kapja a tápját, reteszelve ~2,3 mA). Működő ESP mellett a program ér oda előbb: 20 ms után kikapcsolja az erősítőt (D7 LOW, mentett DC hiba, újra csak a gombbal) – a retesz ennek a tartaléka.
+  - Miért a Q_a-t reteszeli, nem a Q_b-t: a Q_b kapuja maga a DC-jel (D0). Ha azt tartaná lent, a C3 indítási lába (GPIO2) LOW lenne a boot alatt, és az ESP nem látná, hogy a DC megszűnt. Így a DC-jel a DC után is ~3,15 V.
+  - Zavartűrés: 20 ms-nál rövidebb tüskére nem reteszel (a program 20 ms-os DC-szűrője alatt), tehát nem fordulhat elő, hogy a retesz csendben elnémítja a hangszórókat, a program pedig nem jelez. A 680 nF a Q_d bázis–emitter között adja a késleltetést, és a Q_b saját kikapcsolási tranziense sem billenti be (1 nF-fel még bebillent). X7R kerámia vagy fólia, legalább 10 V.
+  - A 4. ér szakadásakor a relék a retesz miatt kb. 0,2–0,3 s alatt engednek el (retesz nélkül ~10–20 ms): a 220k-n át csekély áram jut a DC-jelre, amíg a retesz be nem billen.
+  - Ellenőrzés (ngspice-szimuláció, 0 °C, 70 °C, 1,0 V-os küszöbű FET, 11 V-os relétáp): DC alatt és után reteszel, D7 LOW–HIGH után a relék újra behúznak; DC nélkül, gyors D7-éleknél és ≤ 20 ms-os zavarnál nem reteszel; a drain legfeljebb ~34 V. Kipróbálás asztalon: a 3. érre 3,3 V 1 kΩ-on át, a 4. eret ~0,1 s-ra a GND-re zárva a relének kint kell maradnia, amíg a 3,3 V-ot el nem veszed.
+- **Szakadásbiztos:** a kábel bármely erének szakadásakor, vagy kihúzott csatlakozónál a hangszórórelék elengednek / nem húznak be: +12 V (1) → nincs tekercsáram; GND (2) → nincs visszatérő út; hangszóró be (3) → a 100k lezárja Q_a-t; DC-jel (4) → az 1M lezárja Q_b-t, illetve kb. 0,2–0,3 s alatt bebillen a DC-retesz. (A DC-jel szakadását az ESP nem látja; ilyenkor egyszerűen nincs hang.)
 - Szűrő: 10k × 110 µF (2 × 220 µF szembekötve) ≈ 1,1 s; 20 Hz-es teljes kivezérlésű zenére nem jelez (5 Hz-es teljes kivezérlésű infrahangra már igen). A tápra ragadt kimenet (±36 V) kb. 29 ms alatt jelez, a program szűrésével együtt kb. 55–60 ms alatt válnak le a hangszórók (a hardveres Q_b ennél is hamarabb). DC-küszöb tipikusan kb. 2 V, legrosszabb esetben kb. 3 V.
 - A két optó kimenete közösítve: bármelyik csatornán DC = LOW. A D0 C3-on indítási láb (GPIO2): a 47k felhúzó és az 1M lehúzó ~3,15 V-ot ad (HIGH), a relés panel tápja mellett is.
 - Opcionális: a relés panelen a Q_b kapujára 10 nF a GND-re: a 10 cm-es kábel relés panel felőli végén is kiszűri a zavartüskéket (a hardveres leválasztást csak néhány µs-mal lassítja).

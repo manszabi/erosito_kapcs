@@ -62,7 +62,7 @@ A hangszórórelék és a DC-érzékelő külön, **relés panelen** vannak (lá
 
 ## 3a. Relés panel: hangszórórelék és DC-érzékelő (végleges)
 
-A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-panellel egy 4 pólusú kábel köti össze. **Szakadásbiztos:** a kábel bármely erének szakadásakor (vagy kihúzott csatlakozónál) a hangszórórelék elengednek, ill. nem húznak be; DC a kimeneten a reléket **hardveresen** is azonnal elengedi (az ESP-től függetlenül), és az ESP is jelzi (D0 LOW → mentett súlyos hiba, RL1 KI).
+A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-panellel egy 4 pólusú kábel köti össze. **Szakadásbiztos:** a kábel bármely erének szakadásakor (vagy kihúzott csatlakozónál) a hangszórórelék elengednek, ill. nem húznak be; DC a kimeneten a reléket **hardveresen** is azonnal elengedi (az ESP-től függetlenül), tartós DC után pedig a DC-retesz kint is tartja őket, és az ESP is jelzi (D0 LOW → mentett súlyos hiba, RL1 KI).
 
 ```
  Relés panel                                                       4 pólusú csatlakozó
@@ -82,6 +82,19 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
   erősítő kimenet ──[10k]──┬── (+)220µF(−)──(−)220µF(+) ──┬── erősítő hangszóróföld
                            └────── H11AA4X 1–2 (LED-pár) ──┘
   H11AA4X 3. és 6. láb (bázis): szabadon
+
+ DC-retesz (N3 = a 3. ér csomópontja, a Q_a 100 Ω-os kapuellenállása előtt):
+  N3 ──┬──────────┬──────────── E  Q_d 2N3906 (PNP)
+       │          │             B ── X
+      1M       680 nF           C ── Y
+       └────┬─────┘
+            X ──────────────────── C  Q_c BC546B (NPN)
+            │                      B ── Y
+            │                      E ── GND
+          220k
+            │
+         1N4148 (anód X felől, katód a DC-jelre = Q_b kapu, 4. ér)
+  Y ──[10k]── GND,  Y ──[10 nF]── GND
 ```
 
 | Db | Alkatrész | Érték / típus | Hol kapható | Megjegyzés |
@@ -98,10 +111,20 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 | 2 | Optocsatoló | H11AA4X | [hestore](https://www.hestore.hu/prod_10052412.html) | csatornánként egy; kimenetek közösítve; **bázis (6. láb) szabadon** |
 | 2 | Soros ellenállás | 10 kΩ, 0,6 W | | erősítő kimenet → optó LED; 36 V-os hibánál 0,13 W |
 | 4 | Kondenzátor | 220 µF / 25 V elkó | | csatornánként 2 db szembekötve (≈ 110 µF bipoláris), a LED-párral párhuzamosan; τ ≈ 1,1 s |
+| 1 | PNP tranzisztor | 2N3906 | | DC-retesz Q_d: emitter N3 (3. ér csomópontja), bázis X, kollektor Y |
+| 1 | NPN tranzisztor | BC546B | | DC-retesz Q_c: kollektor X, bázis Y, emitter GND |
+| 1 | Dióda | 1N4148 | | DC-retesz indítás: anód a 220k felől, katód a DC-jelre (Q_b kapu) |
+| 1 | Ellenállás | 1 MΩ | | DC-retesz: Q_d bázis–emitter (N3–X) |
+| 1 | Kondenzátor | 680 nF, X7R kerámia vagy fólia, ≥ 10 V | | DC-retesz: Q_d bázis–emitter (N3–X); ez adja a ~25–45 ms-os késleltetést, és a Q_b kikapcsolási tranziense sem billenti be |
+| 1 | Ellenállás | 220 kΩ | | DC-retesz: X → 1N4148 → DC-jel |
+| 1 | Ellenállás | 10 kΩ | | DC-retesz: Q_c bázis-lehúzó (Y–GND) |
+| 1 | Kondenzátor | 10 nF kerámia | | DC-retesz: Q_c bázis (Y–GND), zavarszűrés |
 | 1 | Csatlakozó (panel) | JT-A1250WV-4P (1,25 mm, 4 pólus) | [hestore](https://www.hestore.hu/prod_10035291.html) | 1 = +12 V, 2 = GND, 3 = hangszóró be (D7), 4 = DC-jel (D0); az ESP-panelen is egy |
 | 1 | Kábel | 4 pólusú ház (JT-A1250H-4P) + krimpelt érintkezők, vagy szerelt kábel | | ~10 cm |
 
 **ESP-panel oldalon:** D7 → **1 kΩ** → csatlakozó 3; D0: **47 kΩ** felhúzó a 3V3-ra és **100 nF** a GND-re (a hangszórórelék korábbi BC337 / 470 Ω / 10k meghajtója elmarad: a relés panelen a Q_a kapcsol).
+
+**DC-retesz:** a Q_b DC-nél azonnal bont; ha a DC ~25–45 ms-nál tovább tart (0–70 °C), a retesz a Q_a kapuját ~0,75 V-ra húzza, és a relék a DC megszűnése után is kint maradnak (lefagyott ESP mellett is). Feloldás: a D7 LOW-ra megy (kikapcsolás–bekapcsolás, áramtalanítás, ESP-újraindulás). A DC-jelet (D0) nem tartja lent, így a C3 indulása rendben marad. 20 ms-nál rövidebb zavarra nem reteszel. Részletek: README, Hangszóróvédő.
 
 **DC-érzékelő méretezése** (H11AA4X, 10k + 110 µF): DC-küszöb tipikusan ~2 V, legrosszabb esetben ~3 V; 36 V-os (tápra ragadt LM3886) hibánál ~29 ms alatt jelez, a program 20 ms-os szűrésével és a relé elengedésével együtt ~55–60 ms; 20 Hz-es teljes kivezérlésű zenére nem jelez (5 Hz-es, teljes kivezérlésű infrahangra már kiold).
 
@@ -198,13 +221,15 @@ A relés panelen van (lásd **3a**); az ESP-panelen csak a D0 47 kΩ-os felhúz�
 | 1 kΩ | 3 (RL1, RL2 bázis; D6 soros) + 1 (LED) + 1 (D7 soros) |
 | 2,2 kΩ | 5 (4 tápfigyelés, 1 trigger) |
 | 4,7 kΩ | 1 (LED-tranzisztor bázis) |
-| 10 kΩ | 2 (RL1, RL2 lehúzó) + 1 (LED lehúzó) + 3 (D3, D8, D9 felhúzó) + 2 (DC-érzékelő, relés panel) |
+| 10 kΩ | 2 (RL1, RL2 lehúzó) + 1 (LED lehúzó) + 3 (D3, D8, D9 felhúzó) + 2 (DC-érzékelő, relés panel) + 1 (DC-retesz) |
 | 100 kΩ | 1 (Q_a kapu-lehúzó) |
+| 220 kΩ | 1 (DC-retesz) |
 | 43 kΩ (0,6 W, ≥ 200 V) | 4 (3 hálózat, 1 felhúzó) |
 | 47 kΩ | 3 (D0, D2, D6) |
-| 1 MΩ | 6 (optó bázisok) + 1 (Q_b kapu-lehúzó) |
+| 1 MΩ | 6 (optó bázisok) + 1 (Q_b kapu-lehúzó) + 1 (DC-retesz) |
 | 100 nF ker. | ~9 (D0, D2, D6, D8, D9, W04M, ESP-puffer, XIAO) |
-| 10 nF ker. | 1 (Q_b kapu, opcionális) |
+| 10 nF ker. | 1 (Q_b kapu, opcionális) + 1 (DC-retesz) |
+| 680 nF (X7R vagy fólia) | 1 (DC-retesz) |
 | 10 µF | 3 (TSR be / ki, XIAO) |
 | 220 µF / 25 V | 4 (DC-érzékelő, páronként szembekötve) |
 | 3300 µF / 25 V | 1 (relék) |
@@ -224,6 +249,9 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 | 2 | SS14 Schottky dióda (vagy 1N5819) | [hestore](https://www.hestore.hu/prod_10039694.html) | 1 |
 | 4 | 1N4007 dióda | | 3, 3a (RL1, RL2, 2 × Finder) |
 | 3 | BC337 NPN tranzisztor (a LED-hez BC547 is jó) | | 3, 6 |
+| 1 | 1N4148 dióda | | 3a (DC-retesz) |
+| 1 | 2N3906 PNP tranzisztor | | 3a (DC-retesz) |
+| 1 | BC546B NPN tranzisztor | | 3a (DC-retesz) |
 | 2 | IRLU024NPBF logikai szintű N-MOSFET | [hestore](https://www.hestore.hu/prod_10046419.html) | 3a |
 | 8 | H11AA4X optocsatoló | [hestore](https://www.hestore.hu/prod_10052412.html) | 3a, 4 |
 | 4 | 1N4749A Zener (24 V, 1 W) | [hestore](https://www.hestore.hu/prod_10045987.html) | 4b |
@@ -249,11 +277,12 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 | 5 | 1 kΩ | RL1, RL2 bázis; D6 soros; D7 soros; LED (a LED-hez igazítsd) |
 | 5 | 2,2 kΩ | 4 tápfigyelés, 1 trigger |
 | 1 | 4,7 kΩ | LED-tranzisztor bázis |
-| 8 | 10 kΩ | RL1, RL2 lehúzó; LED lehúzó; D3, D8, D9 felhúzó; 2 DC-érzékelő (3a) |
+| 9 | 10 kΩ | RL1, RL2 lehúzó; LED lehúzó; D3, D8, D9 felhúzó; 2 DC-érzékelő, 1 DC-retesz (3a) |
 | 4 | 43 kΩ, **≥ 200 V üzemi feszültség** | 3 hálózatfigyelés, 1 felhúzó (4c) |
 | 3 | 47 kΩ | D0, D2, D6 felhúzó |
 | 1 | 100 kΩ | Q_a kapu-lehúzó (3a) |
-| 7 | 1 MΩ | 6 optó bázis, 1 Q_b kapu-lehúzó |
+| 1 | 220 kΩ | DC-retesz (3a) |
+| 8 | 1 MΩ | 6 optó bázis, 1 Q_b kapu-lehúzó, 1 DC-retesz (3a) |
 
 **Kondenzátorok**
 
@@ -261,6 +290,8 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 |---|---|---|
 | 9 | 100 nF / 50 V ker. | W04M, ESP-puffer, XIAO, D0, D2, D6, D8, D9 (+1 tartalék) |
 | 1 | 10 nF ker. (opcionális) | Q_b kapu (3a) |
+| 1 | 10 nF ker. | DC-retesz, Q_c bázis (3a) |
+| 1 | 680 nF, X7R kerámia vagy fólia, ≥ 10 V | DC-retesz, Q_d bázis–emitter (3a) |
 | 3 | 10 µF / 25 V (ker. vagy elkó) | TSR be / ki, XIAO |
 | 4 | 220 µF / 25 V elkó | DC-érzékelő, páronként szembekötve (3a) |
 | 1 | 2200 µF / 25 V elkó (105 °C) | ESP-puffer |
