@@ -5,6 +5,14 @@ Toroidtrafós erősítő be- és kikapcsolása gombbal vagy 12 V-os triggerrel, 
 - **RL1** kapcsolja a hálózatot a trafóra a 30 Ω-os NTC-n keresztül (lágyindítás).
 - **RL2** 1 s múlva rövidre zárja az NTC-t.
 
+## Kapcsolási rajzok
+
+A végleges (XIAO ESP32-S3, `AMP_PROTECTION true`) változat három panelje, SVG-ben (böngészőben nagyítható):
+
+- [ESP-panel](docs/kapcsolasi_rajzok/esppanel.svg): táp (9 V AC → RELÉTÁP és külön pufferelt ESP-táp, TSR 1-2450), RL1 / RL2 / NTC és hálózatfigyelés, relé- és LED-meghajtók, trigger, gomb, hőkapcsolók, J1 és J2.
+- [Relés panel](docs/kapcsolasi_rajzok/relepanel.svg): hangszórórelék, DC-érzékelő, DC-retesz (lásd: Hangszóróvédő).
+- [Tápfigyelő panel](docs/kapcsolasi_rajzok/tappanel.svg): ±36 V-os biztosítékok és tápfigyelő optók erősítőnként (lásd: Erősítő-tápfigyelés).
+
 ## Lábkiosztás
 
 Alkatrészlista (táppal, egyenirányítással, szűréssel): [ALKATRESZLISTA.md](ALKATRESZLISTA.md).
@@ -109,17 +117,15 @@ A relé-tranzisztorok bázisán legyen lehúzó ellenállás, hogy reset alatt n
 ## Hálózatfigyelő optó
 
 ```
- RL1 kimenet (L) ──[43k]──[43k]── DB106 ~
- (az NTC elé)                     DB106 ~ ──[43k]── N
-                                  DB106 + ── CNY17-3 1 (anód)
-                                  DB106 − ── CNY17-3 2 (katód)
+ RL1 kimenet (L) ──[43k]──[43k]── H11AA4X 1 ┐ LED-pár
+ (az NTC elé)                     H11AA4X 2 ┘ (polaritás nélkül) ──[43k]── N
 
  3V3 ──[43k]──┬── D4
-              └── CNY17-3 5 (kollektor)
-                  CNY17-3 4 (emitter) ── GND, 6 (bázis) szabadon
+              └── H11AA4X 5 (kollektor)
+                  H11AA4X 4 (emitter) ── GND, 6 (bázis) ──[1M]── 4
 ```
 
-Az ellenállások 0,6 W-osak. A hálózati és a 3,3 V-os oldal között legalább 6 mm legyen.
+Az ellenállások 0,6 W-osak, legalább 200 V üzemi feszültségűek (~1,8 mA, ellenállásonként ~0,14 W). A hálózati és a 3,3 V-os oldal között legalább 6 mm legyen, az optó alatt marással. Régebbi változat: CNY17-3 + DB106 híd (a H11AA4X LED-párja miatt a híd elhagyható). Részletes rajz: [esppanel.svg](docs/kapcsolasi_rajzok/esppanel.svg).
 
 ## Hangszóróvédő
 
@@ -200,7 +206,7 @@ A hangszórórelék és a DC-érzékelő **külön relés panelen** vannak (a Th
 
 *Csak `AMP_PROTECTION true` mellett.*
 
-Erősítőnként két optó (pl. EL817 / LTV817): az egyik a +36 V-os, a másik a −36 V-os ágat figyeli, 24 V-os Zener-küszöbbel. A két optó kimenete sorban: a láb csak akkor LOW, ha mindkét ág rendben van.
+Erősítőnként két optó (H11AA4X, a külön tápfigyelő panelen a biztosítékokkal együtt; az ESP-panelhez a J2 (JT-A1250WV-3P: 1 = bal → D2, 2 = GND, 3 = jobb → D6) csatlakozik, rajz: [tappanel.svg](docs/kapcsolasi_rajzok/tappanel.svg)): az egyik a +36 V-os, a másik a −36 V-os ágat figyeli, 24 V-os Zener-küszöbbel. A két optó kimenete sorban: a láb csak akkor LOW, ha mindkét ág rendben van.
 
 ```
  +36 V ──[Z 24 V]──[2,2k]── optó1 LED ── erősítő föld        (Zener katódja a +36 V felé)

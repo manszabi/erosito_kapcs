@@ -167,6 +167,10 @@ A relés panelen van (lásd **3a**); az ESP-panelen csak a D0 47 kΩ-os felhúz�
 | 2 | Felhúzó | 47 kΩ, 0,6 W | | 3V3 → D2, 3V3 → D6 |
 | 2 | Szűrő | 100 nF ker. | | D2 → GND, D6 → GND |
 | 1 | Soros ellenállás | 1 kΩ | | a D6 (UART TX) és az optók közé |
+| 2 | Csatlakozó (panel) | JT-A1250WV-3P (1,25 mm, 3 pólus) | [hestore](https://www.hestore.hu/prod_10035179.html) | tápfigyelő panel ↔ ESP-panel (J2): 1 = bal táp OK (D2), 2 = GND, 3 = jobb táp OK (D6); mindkét panelen egy |
+| 1 | Kábel | 3 pólusú ház (a JT-A1250WV-3P-hez illő 1,25 mm-es) + krimpelt érintkezők, vagy szerelt kábel | | |
+
+Az optók, a Zenerek, a 2,2k-k és az F1–F4 biztosítékok a külön tápfigyelő panelen vannak; a 47k / 100 nF / 1k az ESP-panelen. Rajz: [tappanel.svg](docs/kapcsolasi_rajzok/tappanel.svg).
 
 ### 4c. Hálózatfigyelés (RL1 kimenete), D4 – a DB106 híd elhagyható
 
@@ -211,6 +215,7 @@ A relés panelen van (lásd **3a**); az ESP-panelen csak a D0 47 kΩ-os felhúz�
 | 4 | Hangszóró: erősítő kimenet be (bal / jobb), hangszóró ki (bal / jobb) | csavaros, nagy áramú (≥ 10 A), a relés panelen |
 | 2 | Hangszóróföld (bal / jobb) | csavaros (a relés panelen) |
 | 2 | ESP-panel ↔ relés panel | JT-A1250WV-4P (lásd 3a) |
+| 2 | ESP-panel ↔ tápfigyelő panel (J2) | JT-A1250WV-3P (lásd 4b) |
 | 2 | Erősítő-tápfigyelés (bal / jobb: +36 V, föld, −36 V) | 3 pólusú csavaros |
 | 1 | Trigger 12 V | 2 pólus (vagy 3,5 mm jack) |
 | 1 | Gomb, LED | 4 pólusú tüskesor / JST |
@@ -307,6 +312,8 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 |---|---|---|
 | 2 | JT-A1250WV-4P panelcsatlakozó ([hestore](https://www.hestore.hu/prod_10035291.html)) | ESP-panel ↔ relés panel |
 | 2 | JT-A1250H-4P ház + krimpelt érintkezők (vagy szerelt kábel, ~10 cm) | 3a |
+| 2 | JT-A1250WV-3P panelcsatlakozó ([hestore](https://www.hestore.hu/prod_10035179.html)) | ESP-panel ↔ tápfigyelő panel (4b) |
+| 2 | 3 pólusú 1,25 mm-es ház + krimpelt érintkezők (vagy szerelt kábel) | 4b |
 | 1 | Hálózati csavaros sorkapocs, 5,08 / 7,5 mm (230 V be, RL1 kimenet, N) | 7 |
 | 1 | 2 pólusú csavaros (9 V AC) | 7 |
 | 4 | Nagy áramú (≥ 10 A) csavaros hangszóró-csatlakozó (erősítő be / hangszóró ki, bal / jobb) | relés panel |
