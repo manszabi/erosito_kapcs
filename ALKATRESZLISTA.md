@@ -66,7 +66,7 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 
 ```
  Relés panel                                                       4 pólusú csatlakozó
-  +12V (1) ──┬── Finder L tekercs ─┐   (1N4007 mindkét tekercsen)
+  +12V (1) ──┬── Finder L tekercs ─┐   (tekercsenként 1N4007 + 330 Ω sorban, a tekerccsel párhuzamosan)
              └── Finder R tekercs ─┤
                                    D
                     Q_a IRLU024N G ──[100 Ω]──┬── (3) HANGSZÓRÓ BE ◄── ESP D7 ──[1k]
@@ -87,7 +87,8 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 | Db | Alkatrész | Érték / típus | Hol kapható | Megjegyzés |
 |---|---|---|---|---|
 | 2 | Hangszórórelé | Finder 40.52.9.012.0000 (12 V DC, 8 A, DPDT) | | csatornánként egy, a két érintkező sorban; elengedve a hangszóró a földre zár |
-| 2 | Szabadonfutó dióda | 1N4007 | | a két Finder tekercsén |
+| 2 | Szabadonfutó dióda | 1N4007 | | a két Finder tekercsén, egy-egy 330 Ω-mal sorban (katód a +12 V felé) |
+| 2 | Kioltó ellenállás | 330 Ω, 0,6 W | | a dióddal sorban: gyorsabb relé-elengedés (≈ 2,5× gyorsabb tekercsáram-lecsengés), a drainen max. ≈ 36 V (IRLU024N: 55 V). Finder 40.52.9.012: 220 Ω, 55 mA |
 | 2 | Biztosíték + tartó | T 4 A, 5×20 mm, lomha | | a Finder 22-es lába és az **erősítő** hangszóróföldje közé |
 | 2 | Logikai szintű N-MOSFET | IRLU024NPBF (I-Pak: 1 G, 2 D, 3 S, fül = D) | [hestore](https://www.hestore.hu/prod_10046419.html) | Q_a (D7 vezérli), Q_b (a DC-jel vezérli); U<sub>GS(th)</sub> 1,0–2,0 V; a fülek ne érjenek egymáshoz / a GND-hez |
 | 1 | Kapuellenállás | 100 Ω | | Q_a kapuja és a csatlakozó 3. lába között |
@@ -193,6 +194,7 @@ A relés panelen van (lásd **3a**); az ESP-panelen csak a D0 47 kΩ-os felhúz�
 | Érték | Db |
 |---|---|
 | 100 Ω | 1 (Q_a kapu, relés panel) |
+| 330 Ω | 2 (Finder tekercskioltás, relés panel) |
 | 1 kΩ | 3 (RL1, RL2 bázis; D6 soros) + 1 (LED) + 1 (D7 soros) |
 | 2,2 kΩ | 5 (4 tápfigyelés, 1 trigger) |
 | 4,7 kΩ | 1 (LED-tranzisztor bázis) |
@@ -243,6 +245,7 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 | Db | Érték | Hol van |
 |---|---|---|
 | 1 | 100 Ω | Q_a kapu (3a) |
+| 2 | 330 Ω | Finder tekercskioltás, a 1N4007-tel sorban (3a) |
 | 5 | 1 kΩ | RL1, RL2 bázis; D6 soros; D7 soros; LED (a LED-hez igazítsd) |
 | 5 | 2,2 kΩ | 4 tápfigyelés, 1 trigger |
 | 1 | 4,7 kΩ | LED-tranzisztor bázis |

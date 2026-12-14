@@ -129,7 +129,7 @@ A hangszórórelék és a DC-érzékelő **külön relés panelen** vannak (a Th
 
 ```
  Relés panel                                                       4 pólusú csatlakozó
-  +12V (1) ──┬── Finder L tekercs ─┐   (1N4007 mindkét tekercsen)
+  +12V (1) ──┬── Finder L tekercs ─┐   (tekercsenként 1N4007 + 330 Ω sorban, a tekerccsel párhuzamosan)
              └── Finder R tekercs ─┤
                                    D
                     Q_a IRLU024N G ──[100 Ω]──┬── (3) HANGSZÓRÓ BE ◄── ESP D7 ──[1k]
@@ -166,7 +166,8 @@ A hangszórórelék és a DC-érzékelő **külön relés panelen** vannak (a Th
 
   - A T 4 A (lomha, 5×20 mm) biztosíték kötelező: ha bekapcsoláskor a végfok kimenete már a tápon ragadt, a 22-es érintkező rövidre zárná; a biztosíték kiolvad, utána a DC-érzékelő jelez, és a program a hálózatot (RL1) is lekapcsolja. Lomha kell, mert zene közbeni kikapcsoláskor az LM3886 a tápfeszültség lecsengéséig (~1 s) a rövidzárba játszik (a saját áramkorlátja ezt bírja).
   - A 22-es láb és a biztosíték az **erősítő hangszóróföldjére** menjen, ne az ESP GND-jére: a két föld csak az optókon és a relé-érintkezőkön át találkozhat (különben földhurok és nincs leválasztás). A hangszóró-vezetékek a NYÁK-on vastagok legyenek, és tartsanak távolságot a 3,3 V-os résztől.
-- Q_a kapuján 100k lehúzó: reset alatt (és szakadt vezérlésnél) a hangszórók biztosan le vannak választva. Az IRLU024N (logikai szintű, U<sub>GS(th)</sub> ≤ 2 V) a 3,3 V-os kapufeszültséggel a két Finder tekercsét (2 × 59 mA) bőven kapcsolja.
+- **Relétekercs kioltása (gyors elengedés):** tekercsenként **1N4007 + 330 Ω sorban**, a tekerccsel párhuzamosan (a dióda katódja a +12 V felé), nem sima dióda. A sima szabadonfutó dióda lelassítja az elengedést (a Finder adatlapja is jelzi), ilyenkor az érintkezők lassabban nyílnak és DC-hibánál tovább ég az ív; az ellenállás ~2,5-szer gyorsabban oltja ki a tekercsáramot (τ = L / (220 Ω + 330 Ω) a sima dióda L / 220 Ω-ja helyett). Az ESP Project 33 is így csinálja (ott 24 V-os relével 7,2 ms helyett 3,5 ms). Méretezés a Finder 40.52.9.012-höz (220 Ω, 55 mA; 14 V-os RELÉTÁP-on legfeljebb 64 mA): kikapcsoláskor a MOSFET drainjén legfeljebb 14 V + 64 mA × 330 Ω + 0,7 V ≈ **36 V**, az IRLU024N 55 V-os határa alatt. Nagyobb ellenállás gyorsabb, de 470 Ω fölött már kicsi a tartalék (~45 V). Az ellenállás 0,6 W-os, nem melegszik (csak elengedéskor folyik rajta áram, néhány ms-ig).
+- Q_a kapuján 100k lehúzó: reset alatt (és szakadt vezérlésnél) a hangszórók biztosan le vannak választva. Az IRLU024N (logikai szintű, U<sub>GS(th)</sub> ≤ 2 V) a 3,3 V-os kapufeszültséggel a két Finder tekercsét (2 × 55 mA, adatlap: 220 Ω) bőven kapcsolja.
 - **Bekapcsolás:** RL1 → 1 s → RL2 → 1 s (`SPK_DELAY_MS`) → hangszórók.
 - **Kikapcsolás, hálózatkiesés, bármilyen hiba:** a hangszórók elsőként (ugyanabban a ms-ban) válnak le.
 - **DC a kimeneten** (20 ms szűrés, `DC_FILTER_MS`): a hangszórók és a relék azonnal KI, hibajelzés (LED, napló, weboldal, Home Assistant). Utána **csak a fizikai gomb** kapcsolhat be (lásd: Súlyos hiba).
