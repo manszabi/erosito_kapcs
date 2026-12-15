@@ -45,6 +45,7 @@ Rövidítések: „0,6 W” = 0207-es fémréteg ellenállás; „ker.” = ker�
 |---|---|---|---|
 | 1 | Vezérlő | Seeed XIAO ESP32-C3 **vagy** XIAO ESP32-S3 | S3-hoz a mellékelt külső antenna kötelező; C3-nál az antennás vég alatt ne legyen réz |
 | 2 | Tüskesor / aljzat | 1 × 7 pólus, 2,54 mm | a XIAO cserélhető legyen |
+| 1 | Kondenzátor | 100 nF ker. | C5, a XIAO 3V3 lábánál a GND-re (a panelen futó 3V3 vezeték szűrése; a felhúzók < 1 mA-t vesznek fel) |
 
 ## 3. Relék és meghajtóik
 
@@ -234,7 +235,7 @@ Az optók, a Zenerek, a 2,2k-k és az F1–F4 biztosítékok a külön tápfigye
 | 43 kΩ (0,6 W, ≥ 200 V) | 4 (3 hálózat, 1 felhúzó) |
 | 47 kΩ | 3 (D0, D2, D6) |
 | 1 MΩ | 6 (optó bázisok) + 1 (Q_b kapu-lehúzó) + 1 (DC-retesz) |
-| 100 nF ker. | 6 (C2 a táp pufferénél, D0, D2, D6, D8, D9) |
+| 100 nF ker. | 7 (C2 a táp pufferénél, C5 a XIAO 3V3 lábánál, D0, D2, D6, D8, D9) |
 | 10 nF ker. | 1 (Q_b kapu, opcionális) + 1 (DC-retesz) |
 | 680 nF (X7R vagy fólia) | 1 (DC-retesz) |
 | 10 µF | 1 (XIAO 5V láb) |
@@ -294,7 +295,7 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 
 | Db | Érték | Hol van |
 |---|---|---|
-| 7 | 100 nF / 50 V ker. | táp (C2, a C1 mellett), D0, D2, D6, D8, D9 (+1 tartalék) |
+| 8 | 100 nF / 50 V ker. | táp (C2, a C1 mellett), XIAO 3V3 (C5), D0, D2, D6, D8, D9 (+1 tartalék) |
 | 1 | 10 nF ker. (opcionális) | Q_b kapu (3a) |
 | 1 | 10 nF ker. | DC-retesz, Q_c bázis (3a) |
 | 1 | 680 nF, X7R kerámia vagy fólia, ≥ 10 V | DC-retesz, Q_d bázis–emitter (3a) |
