@@ -14,12 +14,12 @@ Rövidítések: „0,6 W” = 0207-es fémréteg ellenállás; „ker.” = ker�
        3300 µF     100 nF
         / 25 V      ker.
           │          │
-          ├── SS14 ──┼──────────┬────────── ESP-TÁP (külön puffer)
+          ├─ 1N5819 ─┼──────────┬────────── ESP-TÁP (külön puffer)
           │   (D1)   │          │
           │       2200 µF     100 nF        TSR 1-2450:  Vin ── ESP-TÁP
           │        / 25 V      ker.                      GND ── GND
           │          │          │                        Vout ─┬─ 10 µF ── GND
- W04M − ──┴──────────┴──────────┴── GND (ESP)                  └─ SS14 (D2) ─→ XIAO 5V láb
+ W04M − ──┴──────────┴──────────┴── GND (ESP)                  └─ 1N5819 (D2) ─→ XIAO 5V láb
 ```
 
 **Külön puffer az ESP-nek:** a D1 dióda után saját 2200 µF-os kondenzátor táplálja a TSR-t. A relék be- és kikapcsolása (és a RELÉTÁP hullámossága) így nem húzza le az ESP tápját, mert a dióda nem engedi vissza az ESP pufferéből a relék felé az áramot. Hálózatkimaradáskor az ESP még kb. **40–90 ms**-ig fut ebből a pufferből (S3 WiFi-csúcsban ~0,19 A, C3-on kevesebb, 11 V-ról a TSR 6,5 V-os minimumáig): bőven elég, hogy a program a hálózatkiesést észlelje, a reléket elengedje és a statisztikát / naplót elmentse.
@@ -35,7 +35,7 @@ Rövidítések: „0,6 W” = 0207-es fémréteg ellenállás; „ker.” = ker�
 | 1 | Szűrőkondenzátor | 100 nF / 50 V ker. | | a W04M kimenetén |
 | 1 | 5 V-os kapcsolóüzemű stabilizátor | Traco TSR 1-2450 (5 V / 1 A, bemenet 6,5–36 V) | [hestore](https://www.hestore.hu/prod_10040721.html) | 7805-tel lábkompatibilis, nem melegszik (a 7805 S3 + WiFi mellett ~2 W-ot fűtene) |
 | 2 | Kondenzátor | 10 µF / 25 V (ker. vagy elkó) | | a TSR bemenetén és kimenetén |
-| 2 | Schottky dióda | SS14 (1 A / 40 V) vagy 1N5819 | [hestore (SS14)](https://www.hestore.hu/prod_10039694.html) | D1: a híd és az ESP-puffer közé (leválasztja a relék tápjától); D2: a TSR 5 V-ja és a XIAO 5V lába közé (USB-s programozáskor ne táplálja vissza a gépet; a XIAO-n ~4,7 V marad, ez bőven elég) |
+| 2 | Schottky dióda | 1N5819 (1 A / 40 V, DO-41, furatszerelt) | | D1: a híd és az ESP-puffer közé (leválasztja a relék tápjától); D2: a TSR 5 V-ja és a XIAO 5V lába közé (USB-s programozáskor ne táplálja vissza a gépet; a XIAO-n ~4,7 V marad, ez bőven elég) |
 
 **Áramigény (becslés):** 2 × Finder ~120 mA, RL1 + RL2 (meglévő) ~80–150 mA, ESP a TSR-en át ~50–160 mA (S3 WiFi-csúcsban), LED ~10 mA → összesen kb. **0,3–0,45 A DC**. A 10 VA / 9 V trafóból kondenzátoros szűrésnél kb. 0,6 A DC vehető ki: van tartalék.
 
@@ -254,7 +254,7 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 | 1 | Seeed XIAO ESP32-C3 **vagy** XIAO ESP32-S3 | | 2 |
 | 1 | Traco TSR 1-2450 (5 V / 1 A) | [hestore](https://www.hestore.hu/prod_10040721.html) | 1 |
 | 1 | W04M hídegyenirányító | [hestore](https://www.hestore.hu/prod_10026527.html) | 1 |
-| 2 | SS14 Schottky dióda (vagy 1N5819) | [hestore](https://www.hestore.hu/prod_10039694.html) | 1 |
+| 2 | 1N5819 Schottky dióda (1 A / 40 V, DO-41) | | 1 |
 | 4 | 1N4007 dióda | | 3, 3a (RL1, RL2, 2 × Finder) |
 | 3 | BC337 NPN tranzisztor (a LED-hez BC547 is jó) | | 3, 6 |
 | 2 | 1N4148 dióda | | 3a (DC-retesz) |
