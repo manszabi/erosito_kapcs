@@ -9,17 +9,16 @@ Rövidítések: „0,6 W” = 0207-es fémréteg ellenállás; „ker.” = ker�
 ```
  230 V ──[T 100 mA]── 9 V AC / 10 VA trafó ──┬── W04M ~
                                              └── W04M ~
- W04M + ──┬─────────────────────────── RELÉTÁP (+11…14 V DC, nem stabilizált)
-          │                              → RL1, RL2, 2 × Finder tekercs, LED
-       3300 µF (C1)
-        / 25 V
-          │
-          ├─ 1N5819 (D1) ─┬──────────── ESP-TÁP (külön puffer) ── TSR 1-2450 Vin
-          │               │                                       TSR GND ── GND
-          │          2200 µF (C2)                                 TSR Vout ── 1N5819 (D2) ─┬─→ XIAO 5V láb
-          │           / 25 V                                                               │
-          │               │                                                          10 µF (C3)
- W04M − ──┴───────────────┴── GND (ESP) ───────────────────────────────────────────────────┘
+ W04M + ──┬────────────┬────────────┬──────────── RELÉTÁP (+11…14 V DC, nem stabilizált)
+          │            │            │                → RL1, RL2, 2 × Finder tekercs, LED
+     3300 µF (C1)  100 nF (C2)   1N5819 (D1)
+        / 25 V        ker.          ▼
+          │            │            ├──────────── ESP-TÁP (külön puffer) ── TSR 1-2450 Vin
+          │            │            │                                      TSR GND ── GND
+          │            │       2200 µF (C3)                                TSR Vout ── 1N5819 (D2) ─┬─→ XIAO 5V láb
+          │            │          / 25 V                                                            │
+          │            │            │                                                         10 µF (C4)
+ W04M − ──┴────────────┴────────────┴─── GND (ESP) ─────────────────────────────────────────────────┘
 ```
 
 **Külön puffer az ESP-nek:** a D1 dióda után saját 2200 µF-os kondenzátor táplálja a TSR-t. A relék be- és kikapcsolása (és a RELÉTÁP hullámossága) így nem húzza le az ESP tápját, mert a dióda nem engedi vissza az ESP pufferéből a relék felé az áramot. Hálózatkimaradáskor az ESP még kb. **40–90 ms**-ig fut ebből a pufferből (S3 WiFi-csúcsban ~0,19 A, C3-on kevesebb, 11 V-ról a TSR 6,5 V-os minimumáig): bőven elég, hogy a program a hálózatkiesést észlelje, a reléket elengedje és a statisztikát / naplót elmentse.
@@ -30,12 +29,13 @@ Rövidítések: „0,6 W” = 0207-es fémréteg ellenállás; „ker.” = ker�
 | 1 | Biztosíték + tartó (primer) | T 100 mA, 5×20 mm | | a 10 VA-es trafó névleges primer árama ~43 mA; lomha a bekapcsolási áramlökés miatt |
 | 1 | Hídegyenirányító | W04M (1,5 A / 400 V) | [hestore](https://www.hestore.hu/prod_10026527.html) | |
 | 1 | Pufferkondenzátor (relék) | 3300 µF / 25 V elkó (105 °C) | | a relék ~0,3 A-es terhelésénél ~1 V hullámosság; a 25 V a terheletlen trafó (~14 V) miatt kell |
+| 1 | Szűrőkondenzátor | 100 nF / 50 V ker. | | C2, a C1 mellett (a W04M kimenetén) |
 | 1 | Pufferkondenzátor (ESP, külön) | 2200 µF / 25 V elkó (105 °C) | | a D1 után, a TSR-hez közel (pár cm-en belül); hálózatkimaradáskor ~40–90 ms üzem |
 | 1 | 5 V-os kapcsolóüzemű stabilizátor | Traco TSR 1-2450 (5 V / 1 A, bemenet 6,5–36 V) | [hestore](https://www.hestore.hu/prod_10040721.html) | 7805-tel lábkompatibilis, nem melegszik (a 7805 S3 + WiFi mellett ~2 W-ot fűtene) |
 | 1 | Kondenzátor | 10 µF / 25 V (ker. vagy elkó) | | a D2 után, a XIAO 5V lábánál |
 | 2 | Schottky dióda | 1N5819 (1 A / 40 V, DO-41, furatszerelt) | | D1: a híd és az ESP-puffer közé (leválasztja a relék tápjától); D2: a TSR 5 V-ja és a XIAO 5V lába közé (USB-s programozáskor ne táplálja vissza a gépet; a XIAO-n ~4,7 V marad, ez bőven elég) |
 
-**Miért csak ennyi kondenzátor:** a TSR 1-2450 adatlapja külső bemeneti kondenzátort csak 32 V fölötti bemenetnél ír elő (a modulban van bemeneti szűrő), itt a 2200 µF úgyis mellette van; a XIAO-n vannak saját kondenzátorok. A két Schottky dióda kell: a D1 nélkül hálózatkimaradáskor a relétekercsek az ESP pufferét is lemerítenék, a D2-t a Seeed előírja, ha az 5V lábat külső forrás táplálja (USB-s csatlakozáskor ne legyen visszatáplálás).
+**Miért csak ennyi kondenzátor:** a C2 (100 nF) a nagy elkó mellett a gyors zavarokat szűri. A TSR 1-2450 adatlapja külső bemeneti kondenzátort csak 32 V fölötti bemenetnél ír elő (a modulban van bemeneti szűrő), itt a 2200 µF úgyis mellette van; a XIAO-n vannak saját kondenzátorok. A két Schottky dióda kell: a D1 nélkül hálózatkimaradáskor a relétekercsek az ESP pufferét is lemerítenék, a D2-t a Seeed előírja, ha az 5V lábat külső forrás táplálja (USB-s csatlakozáskor ne legyen visszatáplálás).
 
 **Áramigény (becslés):** 2 × Finder ~120 mA, RL1 + RL2 (meglévő) ~80–150 mA, ESP a TSR-en át ~50–160 mA (S3 WiFi-csúcsban), LED ~10 mA → összesen kb. **0,3–0,45 A DC**. A 10 VA / 9 V trafóból kondenzátoros szűrésnél kb. 0,6 A DC vehető ki: van tartalék.
 
@@ -234,7 +234,7 @@ Az optók, a Zenerek, a 2,2k-k és az F1–F4 biztosítékok a külön tápfigye
 | 43 kΩ (0,6 W, ≥ 200 V) | 4 (3 hálózat, 1 felhúzó) |
 | 47 kΩ | 3 (D0, D2, D6) |
 | 1 MΩ | 6 (optó bázisok) + 1 (Q_b kapu-lehúzó) + 1 (DC-retesz) |
-| 100 nF ker. | 5 (D0, D2, D6, D8, D9) |
+| 100 nF ker. | 6 (C2 a táp pufferénél, D0, D2, D6, D8, D9) |
 | 10 nF ker. | 1 (Q_b kapu, opcionális) + 1 (DC-retesz) |
 | 680 nF (X7R vagy fólia) | 1 (DC-retesz) |
 | 10 µF | 1 (XIAO 5V láb) |
@@ -294,7 +294,7 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 
 | Db | Érték | Hol van |
 |---|---|---|
-| 6 | 100 nF / 50 V ker. | D0, D2, D6, D8, D9 (+1 tartalék) |
+| 7 | 100 nF / 50 V ker. | táp (C2, a C1 mellett), D0, D2, D6, D8, D9 (+1 tartalék) |
 | 1 | 10 nF ker. (opcionális) | Q_b kapu (3a) |
 | 1 | 10 nF ker. | DC-retesz, Q_c bázis (3a) |
 | 1 | 680 nF, X7R kerámia vagy fólia, ≥ 10 V | DC-retesz, Q_d bázis–emitter (3a) |
