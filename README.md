@@ -188,12 +188,12 @@ A hangszórórelék és a DC-érzékelő **külön relés panelen** vannak (a Th
    erősítő kimenet ── 14
                       11 ── 24
                             21 ── hangszóró +
-                            22 ──[T 4 A]── erősítő hangszóróföld   (elengedett relénél a hangszóró rövidre zárva)
+                            22 ── erősítő hangszóróföld   (elengedett relénél a hangszóró rövidre zárva)
    hangszóró − ── erősítő hangszóróföld;  12 szabadon
   ```
 
-  - A T 4 A (lomha, 5×20 mm) biztosíték kötelező: ha bekapcsoláskor a végfok kimenete már a tápon ragadt, a 22-es érintkező rövidre zárná; a biztosíték kiolvad, utána a DC-érzékelő jelez, és a program a hálózatot (RL1) is lekapcsolja. Lomha kell, mert zene közbeni kikapcsoláskor az LM3886 a tápfeszültség lecsengéséig (~1 s) a rövidzárba játszik (a saját áramkorlátja ezt bírja).
-  - A 22-es láb és a biztosíték az **erősítő hangszóróföldjére** menjen, ne az ESP GND-jére: a két föld csak az optókon és a relé-érintkezőkön át találkozhat (különben földhurok és nincs leválasztás). A hangszóró-vezetékek a NYÁK-on vastagok legyenek, és tartsanak távolságot a 3,3 V-os résztől.
+  - A 22-es ágba nem kell biztosíték. Elengedett relénél a 14–11 nyitva van, az erősítő kimenete le van választva: a 21–22 csak a hangszórót zárja rövidre, áram nem folyik rajta. Áram csak akkor jutna ide, ha elengedéskor ív maradna a nyitó érintkezők között: ezt a 22-es érintkező a földre zárva kioltja, az áramot pedig ép LM3886-nál a chip saját áramkorlátja, tápra ragadt kimenetnél a tápági T 3,15 A-es biztosíték korlátozza (lásd: Tápági biztosítékok). Bekapcsoláskor sem zárhat rövidre: a Finder előbb bont, mint zár, és DC-nél a Q_b nem engedi behúzni a reléket.
+  - A 22-es láb az **erősítő hangszóróföldjére** menjen, ne az ESP GND-jére: a két föld csak az optókon és a relé-érintkezőkön át találkozhat (különben földhurok és nincs leválasztás). A hangszóró-vezetékek a NYÁK-on vastagok legyenek, és tartsanak távolságot a 3,3 V-os résztől.
 - **Relétekercs kioltása (gyors elengedés):** tekercsenként **1N4007 + 330 Ω sorban**, a tekerccsel párhuzamosan (a dióda katódja a +12 V felé), nem sima dióda. A sima szabadonfutó dióda lelassítja az elengedést (a Finder adatlapja is jelzi), ilyenkor az érintkezők lassabban nyílnak és DC-hibánál tovább ég az ív; az ellenállás ~2,5-szer gyorsabban oltja ki a tekercsáramot (τ = L / (220 Ω + 330 Ω) a sima dióda L / 220 Ω-ja helyett). Az ESP Project 33 is így csinálja (ott 24 V-os relével 7,2 ms helyett 3,5 ms). Méretezés a Finder 40.52.9.012-höz (220 Ω, 55 mA; 14 V-os RELÉTÁP-on legfeljebb 64 mA): kikapcsoláskor a MOSFET drainjén legfeljebb 14 V + 64 mA × 330 Ω + 0,7 V ≈ **36 V**, az IRLU024N 55 V-os határa alatt. Nagyobb ellenállás gyorsabb, de 470 Ω fölött már kicsi a tartalék (~45 V). Az ellenállás 0,6 W-os, nem melegszik (csak elengedéskor folyik rajta áram, néhány ms-ig).
 - Q_a kapuján 100k lehúzó: reset alatt (és szakadt vezérlésnél) a hangszórók biztosan le vannak választva. Az IRLU024N (logikai szintű, U<sub>GS(th)</sub> ≤ 2 V) a 3,3 V-os kapufeszültséggel a két Finder tekercsét (2 × 55 mA, adatlap: 220 Ω) bőven kapcsolja.
 - **Bekapcsolás:** RL1 → 1 s → RL2 → 1 s (`SPK_DELAY_MS`) → hangszórók.
@@ -226,7 +226,7 @@ Erősítőnként két optó (H11AA4X, a külön tápfigyelő panelen a biztosít
 
 Az erősítők ±36 V-os tápján **ágonként egy lomha olvadóbiztosíték** (4 db): a pufferkondenzátorok után, az erősítőpanel előtt. Alkatrészek: [ALKATRESZLISTA.md](ALKATRESZLISTA.md), 3b.
 
-- **Érték: T 3,15 A** (lomha, 5×20 mm). 8 Ω-on teljes kivezérlésnél ágonként ~1,4 A az átlagáram; a lomha karakterisztika kibírja az erősítőpanel 1000 µF-jának bekapcsolási töltőáramát és kikapcsoláskor az LM3886 áramkorlátos rövidzárát (lásd: Hangszóróvédő). 4 Ω-os vagy nagyon kis impedanciájú hangfalhoz T 4 A.
+- **Érték: T 3,15 A** (lomha, 5×20 mm). 8 Ω-on teljes kivezérlésnél ágonként ~1,4 A az átlagáram; a lomha karakterisztika kibírja az erősítőpanel 1000 µF-jának bekapcsolási töltőáramát, és azt a rövid áramlökést is, amikor elengedéskor a Finder 22-es érintkezője egy megmaradó ívet a földre zárva kiolt (lásd: Hangszóróvédő). 4 Ω-os vagy nagyon kis impedanciájú hangfalhoz T 4 A.
 - **Hangot nem befolyásolja:** a biztosíték ellenállása néhány tized ohm alatt van (tipikusan 20–40 mΩ, a gyártó adatlapja szerint), a gyors áramcsúcsokat az erősítőpanel kondenzátorai adják, az LM3886 tápelnyomása nagy. Fontos a jó érintkezés: minőségi, szorosan záró tartó.
 - **Együttműködés a programmal (nincs firmware-változás):** a tápfigyelés optói a biztosíték **után** figyelnek. Ha egy biztosíték kiolvad, 50 ms után „nincs tápfeszültség” hiba: hangszórók és relék (RL1) KI, mentett súlyos hiba (csak a gombbal kapcsolható be újra). Ha csak az egyik ág olvad ki, a kimenet a másik tápra húzódik: ezt a DC-érzékelő hardveresen is leválasztja.
 - A biztosítékot csak a hiba megszüntetése után cseréld, mindig azonos értékűre és típusúra.

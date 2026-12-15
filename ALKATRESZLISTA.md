@@ -104,7 +104,6 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 | 2 | Hangszórórelé | Finder 40.52.9.012.0000 (12 V DC, 8 A, DPDT) | | csatornánként egy, a két érintkező sorban; elengedve a hangszóró a földre zár |
 | 2 | Szabadonfutó dióda | 1N4007 | | a két Finder tekercsén, egy-egy 330 Ω-mal sorban (katód a +12 V felé) |
 | 2 | Kioltó ellenállás | 330 Ω, 0,6 W | | a dióddal sorban: gyorsabb relé-elengedés (≈ 2,5× gyorsabb tekercsáram-lecsengés), a drainen max. ≈ 36 V (IRLU024N: 55 V). Finder 40.52.9.012: 220 Ω, 55 mA |
-| 2 | Biztosíték + tartó | T 4 A, 5×20 mm, lomha | | a Finder 22-es lába és az **erősítő** hangszóróföldje közé |
 | 2 | Logikai szintű N-MOSFET | IRLU024NPBF (I-Pak: 1 G, 2 D, 3 S, fül = D) | [hestore](https://www.hestore.hu/prod_10046419.html) | Q_a (D7 vezérli), Q_b (a DC-jel vezérli); U<sub>GS(th)</sub> 1,0–2,0 V; a fülek ne érjenek egymáshoz / a GND-hez |
 | 1 | Kapuellenállás | 100 Ω | | Q_a kapuja és a csatlakozó 3. lába között |
 | 1 | Kapu-lehúzó | 100 kΩ | | Q_a kapu → GND: szakadt vezérlésnél KI |
@@ -141,7 +140,7 @@ A két csatorna hangszórórelé-kapcsolása és a Thiele-tagok mellett. Az ESP-
 | 4 | Biztosíték | ESKA 5×20 T 3,15 A (lomha, üveg, 250 V AC, 35 A megszakítóképesség) | [hestore](https://www.hestore.hu/prod_10023715.html) | ágonként; feszültségesés max. 100 mV névleges áramon. Néhány tartalék is legyen. Kerámia, 1500 A megszakítóképességű változat: Optifuse TCD-3.15A ([hestore](https://www.hestore.hu/prod_10052270.html)). 4 Ω-os hangfalhoz T 4 A: ESKA 522.523 ([hestore](https://www.hestore.hu/prod_10023716.html)) |
 | 4 | Biztosítéktartó | PROFFUSE ZH32, fedeles, 5×20 mm, 6 A, 250 V, 20 mΩ | [hestore](https://www.hestore.hu/prod_10050328.html) | a lábkiosztást és a furatméretet a NyÁK-terv előtt egy példányon ellenőrizd |
 
-- 8 Ω-on teljes kivezérlésnél ágonként ~1,4 A az átlagáram; a lomha biztosíték kibírja az 1000 µF bekapcsolási töltőáramát és kikapcsoláskor az LM3886 áramkorlátos rövidzárát (Finder 22-es érintkező, 3. pont).
+- 8 Ω-on teljes kivezérlésnél ágonként ~1,4 A az átlagáram; a lomha biztosíték kibírja az 1000 µF bekapcsolási töltőáramát. A Finder 22-es ágában nincs külön biztosíték: oda csak elengedéskori ív esetén jutna áram, azt ez a biztosíték (és az LM3886 áramkorlátja) korlátozza.
 - A biztosíték ellenállása tipikusan 20–40 mΩ (gyártói adatlap): a hangra nincs hallható hatása.
 
 ## 4. Optós bemenetek (8 × H11AA4X)
@@ -272,10 +271,9 @@ A fenti pontok összesítése egy rendeléshez. A **meglévő** alkatrészek (9 
 | 2 | Finder 40.52.9.012.0000 hangszórórelé (12 V DC) | | 3a |
 | 2 | TOMIC AM03-80 hőkapcsoló (NC, 80 °C) | [hestore](https://www.hestore.hu/prod_10032241.html) | 5 |
 | 1 | Biztosíték T 100 mA, 5×20 mm, lomha (9 V-os trafó primer) | | 1 |
-| 2 | Biztosíték T 4 A, 5×20 mm, lomha: ESKA 522.523 (Finder 22-es láb) | [hestore](https://www.hestore.hu/prod_10023716.html) | 3a |
 | 4 | Biztosíték T 3,15 A, 5×20 mm, lomha: ESKA (±36 V tápágak) | [hestore](https://www.hestore.hu/prod_10023715.html) | 3b |
-| 7 | Biztosítéktartó PROFFUSE ZH32, fedeles, 5×20 mm, 6 A / 250 V (1 primer + 2 Finder + 4 tápág) | [hestore](https://www.hestore.hu/prod_10050328.html) | 1, 3a, 3b |
-| – | Tartalék biztosítékok: néhány T 3,15 A és T 4 A | | |
+| 5 | Biztosítéktartó PROFFUSE ZH32, fedeles, 5×20 mm, 6 A / 250 V (1 primer + 4 tápág) | [hestore](https://www.hestore.hu/prod_10050328.html) | 1, 3b |
+| – | Tartalék biztosítékok: néhány T 3,15 A (4 Ω-os hangfalnál T 4 A) | | |
 
 **Ellenállások**
 
