@@ -3,6 +3,7 @@
 typedef struct esp_mqtt_client *esp_mqtt_client_handle_t;
 typedef const char *esp_event_base_t;
 typedef int esp_err_t;
+#define ESP_OK 0
 typedef enum { MQTT_EVENT_ANY = -1, MQTT_EVENT_ERROR = 0, MQTT_EVENT_CONNECTED, MQTT_EVENT_DISCONNECTED, MQTT_EVENT_SUBSCRIBED,
                MQTT_EVENT_UNSUBSCRIBED, MQTT_EVENT_PUBLISHED, MQTT_EVENT_DATA } esp_mqtt_event_id_t;
 typedef struct { esp_mqtt_event_id_t event_id; esp_mqtt_client_handle_t client; char *data; int data_len; int total_data_len;
@@ -21,5 +22,6 @@ esp_err_t esp_mqtt_client_register_event(esp_mqtt_client_handle_t, esp_mqtt_even
 esp_err_t esp_mqtt_client_start(esp_mqtt_client_handle_t);
 int esp_mqtt_client_subscribe_single(esp_mqtt_client_handle_t, const char *, int);
 int esp_mqtt_client_enqueue(esp_mqtt_client_handle_t, const char *, const char *, int, int, int, bool);
+int esp_mqtt_client_publish(esp_mqtt_client_handle_t, const char *, const char *, int, int, int);
 esp_err_t esp_mqtt_client_stop(esp_mqtt_client_handle_t);
 esp_err_t esp_mqtt_client_destroy(esp_mqtt_client_handle_t);
