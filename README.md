@@ -29,6 +29,8 @@ A program elején öt kapcsoló van:
 #define TEMP_SWITCH_NC true   // hűtőborda-hőkapcsoló: true = normálisan zárt (AM03-80, sorban), false = normálisan nyitott
 ```
 
+**Feltöltés előtt ellenőrizd az `AMP_PROTECTION` értékét:** a repóban lévő programban jelenleg `false` (régi lábkiosztás, a gomb a D2-n, hangszóróvédő, tápfigyelés és hőkapcsoló nélkül). A végleges, hárompaneles változathoz (kapcsolási rajzok) `true` kell.
+
 ### XIAO ESP32-C3 – védelemmel (`AMP_PROTECTION true`)
 
 | Láb | GPIO | Funkció | Bekötés | Megjegyzés |
@@ -310,12 +312,13 @@ Felügyelet nélkül sem kapcsolhat vissza az erősítő:
 
 ## Működés röviden
 
+- **Kézi kikapcsolás után** (gomb, weboldal, app, Home Assistant) a program magától nem kapcsol vissza, akkor sem, ha a trigger közben végig aktív: sem hiba, sem hálózatkiesés, sem lehűlés, sem a sorozat nullázódása után. Bekapcsol: a trigger új aktív éle, a gomb vagy a távoli bekapcsolás. Áramszünet vagy fagyás utáni újraindulásnál a trigger állapota dönt (a kézi kikapcsolást a program nem menti).
 - **A minimális kikapcsolt idő alatt** a program megjegyzi a bekapcsolási kérést:
   - a gombét feltétel nélkül teljesíti;
   - a triggerét csak akkor, ha a trigger az idő végén még aktív.
 
   A függő kérés alatt a további gombnyomásokat figyelmen kívül hagyja.
-- **Hálózatkiesés:** a relék azonnal elengednek. 5 s múlva, ha a trigger még aktív, a program újra bekapcsol lágyindítással.
+- **Hálózatkiesés:** a relék azonnal elengednek. 5 s múlva, ha a trigger még aktív (és közben nem volt kézi kikapcsolás), a program újra bekapcsol lágyindítással.
   - **Sorozatos kiesés:** ha 3 kiesés jön úgy, hogy mindegyik az előzőtől számított 10 percen belül van, a program nem kapcsol vissza magától (a LED 3 s-onként kettőt villan). Gomb, weboldal, app és Home Assistant bekapcsol.
   - 10 perc kiesés nélkül a sorozat nullázódik; ha a trigger aktív, a program bekapcsol.
 - **Áramszünet után:** 2 perc várakozás, utána aktív triggerre bekapcsol.
@@ -382,7 +385,7 @@ Ki- és bekapcsolható a program elején: `#define HOME_ASSISTANT true` / `false
 
 ### Weboldal
 
-Normál üzemben az ESP IP-címén vagy a `http://erosito.local` címen érhető el (a soros `s` parancs kiírja az IP-t és az mDNS állapotát). Ha a core-ban nincs `ESPmDNS` (pl. 4.0.0 / ESP-IDF 6), a program beépített mDNS-válaszolót használ. Felhasználó: `admin`, jelszó: alapból az AP jelszava, a weboldalon módosítható (legalább 8 karakter).
+Normál üzemben az ESP IP-címén vagy a `http://erosito.local` címen érhető el (a soros `s` parancs kiírja az IP-t és az mDNS állapotát). Az Arduino IDE-vel fordítva a program a beépített mDNS-válaszolóját használja, az `ESPmDNS` könyvtár nélkül (az IDE a feltételes `#include` miatt nem veszi fel; kb. 40 kB-tal kisebb így a program). Felhasználó: `admin`, jelszó: alapból az AP jelszava, a weboldalon módosítható (legalább 8 karakter).
 
 - **Állapot** (2 s-onként frissül): be / ki, RL2, trigger, várakozás, hiba, figyelmeztetés, hűtőborda, számlálók, optó, WiFi, IP, MQTT, firmware-verzió.
 - **Firmware frissítése** (`WIFI_OTA`): lásd „Firmware-frissítés WiFi-n”.
@@ -390,7 +393,8 @@ Normál üzemben az ESP IP-címén vagy a `http://erosito.local` címen érhető
 - **Beállítások** (normál és AP módban, és az iOS-appban is ugyanígy): WiFi név és jelszó, MQTT cím, felhasználó és jelszó, weboldal jelszó, IP-cím (DHCP / fix).
   - **Az üresen hagyott mező nem változik** (a meglévő érték marad).
   - Törlés csak jelöléssel: **„Nyílt WiFi (jelszó nélkül)”** (a WiFi jelszó törlése), **„MQTT kikapcsolása”** (cím, felhasználó, jelszó törlése), IP-módnál **„DHCP”**.
-  - WiFi jelszó: 8–63 karakter (WPA2); weboldal jelszó: legalább 8 karakter. Ennél rövidebbet nem ment el, és kiírja.
+  - WiFi jelszó: 8–63 karakter (WPA2); weboldal jelszó: 8–32; WiFi név: legfeljebb 32; MQTT cím: 95, felhasználó: 32, jelszó: 64. A felső határ bájtban értendő (az ékezetes betű 2 bájt). A túl rövid vagy túl hosszú értéket nem menti el, és kiírja; a régi érték marad.
+  - MQTT cím: séma nélkül is megadható (`192.168.1.10` = `mqtt://192.168.1.10`, a port alapból 1883). Titkosított (`mqtts://`) kapcsolatot a program nem támogat.
 - **Elfelejtett jelszó:** a gomb 5–8 s-os nyomása (a LED gyors villogásakor elengedve) vagy a soros `W` parancs törli a mentett hálózati beállításokat (vissza a `secrets.h` / AP módhoz; a weboldal jelszava ismét `AP_PASS`).
 - **Hol tárolódik:** az ESP flash-memóriájában (NVS), csoportonként: csak az kerül mentésre, amit a weboldalon / appban ténylegesen megváltoztatsz (WiFi név + jelszó, MQTT, weboldal-jelszó, IP-beállítás). A mentett érték felülírja a `secrets.h` megfelelő értékét, a többi továbbra is a `secrets.h`-ból jön. A mentett érték megmarad áramszünet, újraindítás és új firmware feltöltése után is; amíg nem törlöd, a `secrets.h`-ban ugyanannak az értéknek a módosítása nem hat.
 
@@ -406,9 +410,9 @@ Az `ios/` mappában egy egyszerű iPhone-app van (SwiftUI): megkeresi az eszköz
 ### Home Assistant (MQTT, AI-elemzés)
 
 - **Automatikus felismerés:** az eszköz „Erősítő” néven jelenik meg: be/ki kapcsoló, trigger figyelés kapcsoló, trigger, probléma, üzemidő, számlálók, optó-értékek, WiFi jel.
-- **Események** az `erosito/event` témán: indulás, be, ki, hálózatkiesés, hiba, öregedési figyelmeztetés.
+- **Események** az `erosito/event` témán: indulás, be, ki, hálózatkiesés, hiba, figyelmeztetés (relé, optó, memória). MQTT-kiesés alatt a legutóbbi 16 eseményt őrzi meg, és a kapcsolat visszatérésekor küldi el.
 - **Távoli parancsok:**
-  - `erosito/power/set` `ON`: mint a hosszú gombnyomás (minimális kikapcsolt idő, hibatiltás; a 2 perces várakozás alatt egyszer, a gombbal és a weboldallal közösen); `OFF`: mindig kikapcsol (az RL2 2 s-os minimumával), és törli a függő bekapcsolást.
+  - `erosito/power/set` `ON`: mint a hosszú gombnyomás (minimális kikapcsolt idő, hibatiltás; a 2 perces várakozás alatt egyszer, a gombbal és a weboldallal közösen); `OFF`: mindig kikapcsol (az RL2 2 s-os minimumával), törli a függő bekapcsolást, és az automatikus visszakapcsolást is (hibavillogás, tiltás vagy áramszünet utáni várakozás alatt is hat).
   - `erosito/trigger/set` `ON` / `OFF`: trigger figyelés be / ki (mentve).
 - **Hangvezérlés:** a Beállítások > Hangasszisztensek > Entitások megosztása menüben oszd meg a `switch.erosito` kapcsolót; utána: „Kapcsold be az erősítőt”.
 - **AI-elemzés:** a `homeassistant/erosito.yaml` csomag eseménynaplót vezet, és az Anthropic (Claude) integrációval
@@ -448,7 +452,7 @@ A program hónapokig, évekig megszakítás nélkül futhat:
 - **`HOME_ASSISTANT true`:** a normál weboldalon (IP-cím / `erosito.local`, bejelentkezve) a „Firmware frissítése” részben, vagy az iOS-appban (Firmware frissítése: .bin a Fájlok appból).
 - A feltöltést állapotsáv mutatja (százalék, MB, majd „Ellenőrzés és mentés…” és az eredmény).
 - **`HOME_ASSISTANT false`:** csak a szerviz-AP-n (lásd lent).
-- Csak **kikapcsolt** erősítőnél; a feltöltés alatt és utána semmi nem kapcsolhat be. Sikeres feltöltés után az ESP újraindul, a relék **KI maradnak** (a trigger következő aktív éle vagy a gomb kapcsol be). Hibás / más lapra fordított fájlt az ESP elutasít, a régi program fut tovább. Megszakadt feltöltés után 2 perccel a tiltás feloldódik.
+- Csak **kikapcsolt** erősítőnél; a feltöltés alatt és utána semmi nem kapcsolhat be. Sikeres feltöltés után az ESP újraindul, a relék **KI maradnak** (a trigger következő aktív éle, a gomb vagy a távoli parancs kapcsol be). Hibás / más lapra fordított fájlt az ESP elutasít, a régi program fut tovább. Megszakadt feltöltés után 2 perccel a tiltás feloldódik.
 - **Partíciós tábla:** két programterület kell (OTA). Az Arduino IDE-ben, Eszközök → Partition Scheme:
   - **XIAO ESP32-C3:** **Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)** – az alapértelmezett (1,2 MB-os) séma is OTA-s, de a WiFi + weboldal + MQTT program szorosan fér bele;
   - **XIAO ESP32-S3:** az alapértelmezett **Default with spiffs (3MB APP/1.5MB SPIFFS)** jó.
@@ -478,3 +482,5 @@ A program hónapokig, évekig megszakítás nélkül futhat:
 ## Tesztek
 
 A firmware ESP nélkül, a gépen is tesztelhető: `tests/run_all.sh` (gyors) vagy `FULL=1 tests/run_all.sh` (teljes, többhetes szimulációval). Részletek: [tests/README.md](tests/README.md).
+
+A gyors teszteket és a valódi fordítást (C3 és S3, a kapcsolók négy fő változatával, figyelmeztetés nélkül) a GitHub is lefuttatja a program vagy a tesztek minden módosításakor: `.github/workflows/firmware.yml`.

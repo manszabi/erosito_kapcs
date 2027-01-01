@@ -17,7 +17,8 @@ long pinWrites[64]; long badPin=0;
 void digitalWrite(int p,int v){ if(p<0||p>=64){ badPin++; return; } pinWrites[p]++; pins[p]=v;}
 bool railFail[2]={false,false}; bool railPow=false, railChg=false; unsigned long railUpSince=0, railDownSince=0;
 int railPinL=-2, railPinR=-2; extern long badPin;   // a main() allitja be a program lábkiosztásából (AMP_PROTECTION)
-int digitalRead(int p){ if(p<0||p>=64){ badPin++; return HIGH; } if(p==railPinL||p==railPinR){ return (railChg && !railFail[p==railPinR]) ? LOW : HIGH; } if(p==D4){ if(mains && rl1()){ return ((T%10)<(unsigned)hiMs)?HIGH:LOW; } return HIGH;} return pins[p]; }
+std::function<void()> readHook;   // a vezerlo ciklus KOZBEN tortenik valami (masik mag, ms-valtas)
+int digitalRead(int p){ if(readHook) readHook(); if(p<0||p>=64){ badPin++; return HIGH; } if(p==railPinL||p==railPinR){ return (railChg && !railFail[p==railPinR]) ? LOW : HIGH; } if(p==D4){ if(mains && rl1()){ return ((T%10)<(unsigned)hiMs)?HIGH:LOW; } return HIGH;} return pins[p]; }
 void pinMode(int,int){}
 S_ Serial;
 long nvsBegins=0; bool Preferences::begin(const char*,bool){ nvsBegins++; static int f=getenv("NVSFAIL")?1:0; return !f;} void Preferences::end(){}
@@ -35,7 +36,8 @@ size_t Preferences::getBytes(const char*k,void*p,size_t n){ if(!strcmp(k,"evlog"
 #include <vector>
 struct Q{int sz; std::deque<std::vector<char>> d; int cap;}; static Q logq{0,{},0};
 QueueHandle_t xQueueCreate(int n,int sz){ static int k=0; if(k++==0){logq.sz=sz;logq.cap=n;return &logq;} Q*q=new Q{sz,{},n}; return q;}
-bool qFull=false; int xQueueSend(QueueHandle_t h,const void*m,int){ if(h!=&logq){Q*q=(Q*)h; if((int)q->d.size()>=q->cap) return 0; q->d.emplace_back((const char*)m,(const char*)m+q->sz); return 1;} if(qFull) return 0; if(quiet) return 1; printf("  [%7.3f] %s", T/1000.0, (const char*)m); return 1;}
+long logNoNl=0; std::string logBad;   // naplósor, amelynek nincs sortörés a végén (levágott üzenet)
+bool qFull=false; int xQueueSend(QueueHandle_t h,const void*m,int){ if(h==&logq){ size_t n=strnlen((const char*)m,logq.sz); if(!n||n>=(size_t)logq.sz||((const char*)m)[n-1]!='\n'){ logNoNl++; logBad.assign((const char*)m,n);} } if(h!=&logq){Q*q=(Q*)h; if((int)q->d.size()>=q->cap) return 0; q->d.emplace_back((const char*)m,(const char*)m+q->sz); return 1;} if(qFull) return 0; if(quiet) return 1; printf("  [%7.3f] %s", T/1000.0, (const char*)m); return 1;}
 int xQueueReset(QueueHandle_t h){ if(h!=&logq) ((Q*)h)->d.clear(); return 1;}
 int xQueueReceive(QueueHandle_t h,void*m,int){ if(h==&logq) return 0; Q*q=(Q*)h; if(q->d.empty()) return 0; memcpy(m,q->d.front().data(),q->sz); q->d.pop_front(); return 1;}
 bool inSvc=false; void loop(); void (*svcFn)(void*)=nullptr; bool svcCreateFail=false;
@@ -108,13 +110,15 @@ size_t Preferences::getString(const char*k,char*v,size_t n){ auto it=nvsStr.find
 size_t Preferences::putString(const char*k,const char*v){ nvsStr[k]=v; return strlen(v);}
 bool Preferences::clear(){ nvsStr.clear(); return true;}
 FILE *pubLog=nullptr; bool showPub=false;
-esp_mqtt_client_handle_t esp_mqtt_client_init(const esp_mqtt_client_config_t*){return (esp_mqtt_client_handle_t)1;}
+struct Pub{ std::string t,d; int r; }; std::vector<Pub> pubs; bool pubKeep=false; int mqttStartRc=0, mqttInits=0;   // elküldött MQTT-üzenetek (pubKeep), "STOP" = a kliens leállítása
+esp_mqtt_client_handle_t esp_mqtt_client_init(const esp_mqtt_client_config_t*c){ mqttInits++; return strstr(c->broker.address.uri,"://") ? (esp_mqtt_client_handle_t)1 : nullptr; }   // séma nélküli címnél az igazi is NULL-t ad
 esp_err_t esp_mqtt_client_register_event(esp_mqtt_client_handle_t, esp_mqtt_event_id_t, esp_event_handler_t, void*){return 0;}
-esp_err_t esp_mqtt_client_start(esp_mqtt_client_handle_t){return 0;}
-esp_err_t esp_mqtt_client_stop(esp_mqtt_client_handle_t){return 0;} esp_err_t esp_mqtt_client_destroy(esp_mqtt_client_handle_t){return 0;}
+esp_err_t esp_mqtt_client_start(esp_mqtt_client_handle_t){return mqttStartRc;}
+esp_err_t esp_mqtt_client_stop(esp_mqtt_client_handle_t){ if(pubKeep) pubs.push_back({"STOP","",0}); return 0;} esp_err_t esp_mqtt_client_destroy(esp_mqtt_client_handle_t){return 0;}
 int esp_mqtt_client_subscribe_single(esp_mqtt_client_handle_t, const char*, int){return 1;}
-int esp_mqtt_client_enqueue(esp_mqtt_client_handle_t, const char*t, const char*d, int, int, int r, bool){
+int esp_mqtt_client_enqueue(esp_mqtt_client_handle_t, const char*t, const char*d, int, int, int r, bool){ if(pubKeep) pubs.push_back({t,d,r});
   if(pubLog) fprintf(pubLog,"%s\t%d\t%s\n",t,r,d); if(showPub && strstr(t,"/event")) printf("  [%7.3f] MQTT %s %s\n",T/1000.0,t,d); return 1;}
+int esp_mqtt_client_publish(esp_mqtt_client_handle_t c, const char*t, const char*d, int n, int q, int r){ return esp_mqtt_client_enqueue(c,t,d,n,q,r,true);}
 #include <Update.h>
 #include <esp_ota_ops.h>
 UpdateClass Update; bool updBeginOk=true, updEndOk=true, updRunning=false; size_t updBytes=0; int updEnds=0, updAborts=0; bool otaPart=true;
@@ -154,6 +158,7 @@ struct Stress {
   unsigned long dcUntil=0, dcNext=20000, dcLowSince=0, spkOnT=0; bool dcWant=false, ps=false, pfDc=false; long spkOns=0, dcEvents=0, dcGlitches=0, dcFaults=0;
   unsigned long railUntil=0, railNext=30000, railHighSince[2]={0,0}; int railSide=0; bool pfRail=false; long railGlitch=0, railEvents=0, railFaults=0;
   unsigned long lastBtnDownT=0; bool sevPrev=false; long sevBlocks=0;
+  bool userOff=false; unsigned long offT=0, onCmdT=0, trgFallT=0, trgLowSince=0; int trgRaw=HIGH; long userOffs=0;   // kezi KI utan nincs onallo bekapcsolas
   long viol=0, ons=0, rl2s=0, fastOffs=0, faultBlinks=0, presses=0, longPresses=0, trgToggles=0, drops=0;
   double u(){ return std::uniform_real_distribution<double>(0,1)(rng); }
   unsigned long r(unsigned long a, unsigned long b){ return std::uniform_int_distribution<unsigned long>(a,b)(rng); }
@@ -235,6 +240,13 @@ void stressHook(){
   if(x.r(0,30000)==0) healthReq=true;
   if(T>=traceFrom && T<=traceTo){ static int pr1=-1,pr2=-1,pm=-1; if(rl1()!=pr1||rl2()!=pr2||(int)mains!=pm){ printf("    t=%.3f RL1=%d RL2=%d halozat=%d fault=%d lastFault=%d on=%d fbConfirmed=%d\n",T/1000.0,rl1(),rl2(),(int)mains,(int)faultActive,lastFault,(int)on,(int)fbConfirmed); pr1=rl1(); pr2=rl2(); pm=mains; } }
   if(!x.armed) return;
+  // ---- kezi KI (gomb / tavoli) utan csak uj trigger el, gomb vagy tavoli BE kapcsolhat be (a gomb: aktiv triggernel, hiba es kieses nelkul elengedo rele) ----
+  { int t=pins[D3]; if(t==LOW && x.trgRaw==HIGH){ x.trgFallT=T; x.trgLowSince=T; } if(t==HIGH) x.trgLowSince=0; x.trgRaw=t;
+    bool r1=rl1();
+    if(remoteOffReq){ x.userOff=true; x.offT=T; }
+    else if(!r1 && x.p1 && !faultActive && !lockoutPending && mains && T-x.lastMainsDown>500 && x.trgLowSince && T-x.trgLowSince>4000){ x.userOff=true; x.offT=T; x.userOffs++; }
+    if(remoteOnReq && !remoteOffReq) x.onCmdT=T;
+    if(r1 && !x.p1){ if(x.userOff && x.onCmdT<x.offT && x.trgFallT+200<x.offT && x.lastBtnDownT+200<x.offT) x.bad("kezi KI utan magatol bekapcsolt"); x.userOff=false; } }
   checkInv(x);
   // ---- erosito-tap: kieses bekapcsolt allapotban (tuske < 50 ms vagy valodi) ----
   if(!railFail[0] && !railFail[1] && T>=x.railNext){ if(rl1() && railChg){ double k=x.u(); unsigned long d = k<0.5? x.r(1,40) : x.r(80,4000); x.railSide=x.rng()%3; x.railUntil=T+d; if(d<=40) x.railGlitch++; else x.railEvents++;
@@ -511,8 +523,145 @@ int main(int argc,char**argv){
     long nvs = nvsWrites + nvsBool + nvsUChar;
     printf("seed %s, %.1f ora, reset %d: sertes %ld | bekapcs %ld, RL2 %ld, gombnyomas %ld (hosszu %ld), trigger valtas %ld, halozati zavar %ld | hibak %lu, kiesesek %lu, hibavillogas %ld, gyors (hiba miatti) kikapcs %ld | NVS iras %.1f/ora\n",
       argv[2], hours, rr, X.viol, X.ons, X.rl2s, X.presses, X.longPresses, X.trgToggles, X.drops, (unsigned long)st.faults, (unsigned long)st.mainsLoss, X.faultBlinks, X.fastOffs, nvs/hours);
-    printf("  hangszorok BE %ld, DC tuske %ld, valodi DC %ld, DC-hiba %ld, tap tuske %ld, valodi tapkieses %ld, tap-hiba %ld, mentett hiba %ld\n", X.spkOns, X.dcGlitches, X.dcEvents, X.dcFaults, X.railGlitch, X.railEvents, X.railFaults, X.sevBlocks);
+    printf("  hangszorok BE %ld, DC tuske %ld, valodi DC %ld, DC-hiba %ld, tap tuske %ld, valodi tapkieses %ld, tap-hiba %ld, mentett hiba %ld, kezi KI aktiv triggernel %ld\n", X.spkOns, X.dcGlitches, X.dcEvents, X.dcFaults, X.railGlitch, X.railEvents, X.railFaults, X.sevBlocks, X.userOffs);
     return X.viol?1:0; }
+  if(sc==75){   // 2026.12.31-i hibajavitasok. argv[2]: S = sutik, H = hosszu beallitasok, M = MQTT, K = tavoli KI hiba alatt, N = halozat nelkuli behuzas hiba alatt, O = feltoltes kozbeni ms-valtas, L = naplosorok, E = esemenynaplo mentese, R = NTC-kesleltetes, G1-G7 = kezi KI / ujraindulas utan nincs onallo bekapcsolas
+    char m=argc>2?argv[2][0]:'S'; quiet=!getenv("LOUD"); pins[PIN_BTN]=HIGH; int fails=0;
+    auto ok=[&](bool c,const char*t){ printf("  %s %s\n", c?"OK  ":"HIBA", t); if(!c) fails++; };
+    auto runTo=[&](unsigned long t){ while(T<t) loop(); };
+    auto vege=[&]{ printf("75%c: %s (%d hiba)\n", m, fails?"BUKOTT":"RENDBEN", fails); return fails; };
+    (void)runTo;
+    if(m=='R'){   // az RL2 mindig RL2_DELAY_MS-mal az RL1 utan, akkor is, ha a ciklus kozben valt a millis() (NVS-iras, ms-hatar)
+      static int n=0; static unsigned long t1=0, t2=0; static int s1=0, s2=0; static unsigned long legkisebb=~0UL; static int be=0;
+      hook=[]{ if(rl1()&&!s1){ t1=T; be++; } if(rl2()&&!s2){ t2=T; if(t2-t1<legkisebb) legkisebb=t2-t1; } s1=rl1(); s2=rl2(); };
+      rr=ESP_RST_EXT; setTrig(false); setup(); runTo(6000);
+      for(int k=1;k<=12;k++){ static int kk; kk=k; n=0; readHook=[]{ if(++n%kk==0){ T++; step(); } };
+        setTrig(true); runTo(T+6000); setTrig(false); runTo(T+7000); }
+      readHook=nullptr; printf("  %d bekapcsolas, a legrovidebb RL1 -> RL2 ido: %lu ms\n", be, legkisebb);
+      ok(be==12 && legkisebb>=RL2_DELAY_MS && legkisebb<RL2_DELAY_MS+60, "RL2 (NTC-athidalas) soha nem huz be RL2_DELAY_MS elott");
+      return vege(); }
+#if NET_ENABLED
+    nvsStr={{"ssid","otthon"},{"pass","jelszo123"},{"mqttUri",""},{"mqttUser",""},{"mqttPass",""},{"webPass","admin1234"}};
+    rr=ESP_RST_EXT; setTrig(false);
+    auto indul=[&]{ setup(); netInit(); scen=[]{ static unsigned long lp=0; if(T-lp>=10){lp=T; netPoll(); if(mqtt && !mqttUp && routerUp && !qFull) mqttConnect();} }; };
+    if(m=='S'){ indul(); runTo(6000);
+      httpReq("/login",{{"pw","admin1234"}},"","",HTTP_POST); std::string c=respHdr["Set-Cookie"];
+      ok(c.size()>16 && c.rfind("SameSite=Strict")==c.size()-15 && c.find("HttpOnly")!=std::string::npos, "belepes: a suti teljes (HttpOnly, SameSite=Strict a vegen)");
+      std::string ck=c.substr(0,c.find(';'));
+      httpReq("/",{},"",ck.c_str(),HTTP_GET); c=respHdr["Set-Cookie"];
+      ok(lastCode==200 && c.compare(0,ck.size(),ck)==0 && c.rfind("SameSite=Strict")==c.size()-15, "a fooldal ervenyes sutinel megujitja a sutit (a regi, csonka is kijavul)");
+      httpReq("/",{},"admin1234","",HTTP_GET); ok(lastCode==200 && respHdr["Set-Cookie"].empty(), "Basic jelszoval nincs suti");
+      httpReq("/api/config",{{"web_pass","masikjelszo"}},"",ck.c_str(),HTTP_POST); c=respHdr["Set-Cookie"];
+      ok(c.rfind("SameSite=Strict")==c.size()-15 && c.compare(0,ck.size(),ck)!=0, "jelszocsere: uj, teljes suti");
+      return vege(); }
+    if(m=='H'){ indul(); runTo(6000); std::string hosszu; for(int i=0;i<20;i++) hosszu+="ű";   // 20 karakter, 40 bajt
+      httpReq("/api/config",{{"json","1"},{"web_pass",hosszu}},"admin1234"); std::string b=lastBody; runTo(T+3000);
+      ok(nvsStr["webPass"]=="admin1234" && b.find("\"web_pass\":false")!=std::string::npos && b.find("\"ok\":false")!=std::string::npos, "32 bajtnal hosszabb weboldal-jelszo: elutasitva, nem zar ki");
+      httpReq("/api/status",{},"admin1234","",HTTP_GET); ok(lastCode==200, "a regi jelszo tovabbra is jo");
+      httpReq("/api/config",{{"json","1"},{"ssid",hosszu}},"admin1234"); runTo(T+3000); ok(nvsStr["ssid"]=="otthon" && lastBody.find("\"ok\":false")!=std::string::npos, "32 bajtnal hosszabb WiFi nev: elutasitva");
+      std::string h70(70,'a'), h100="mqtt://"+std::string(100,'b');
+      httpReq("/api/config",{{"json","1"},{"mqtt_uri",h100},{"mqtt_user",hosszu},{"mqtt_pass",h70}},"admin1234"); b=lastBody; runTo(T+3000);
+      ok(nvsStr["mqttUri"]=="" && nvsStr["mqttUser"]=="" && nvsStr["mqttPass"]=="" && b.find("\"ok\":false")!=std::string::npos, "tul hosszu MQTT cim / felhasznalo / jelszo: elutasitva");
+      httpReq("/api/config",{{"json","1"},{"ssid",hosszu},{"pass","rovid"},{"web_pass",hosszu},{"mqtt_uri",h100},{"mqtt_user",hosszu},{"mqtt_pass",h70},{"ip_mode","fix"},{"ip","300.1.1.1"}},"admin1234");
+      ok(lastBody.size()>200 && lastBody.back()=='}' && lastBody.find("nem változott.\"}")!=std::string::npos, "minden hiba egyszerre: a valasz JSON teljes"); printf("    %zu bajt: %s\n", lastBody.size(), lastBody.c_str());
+      httpReq("/api/config",{{"ssid",hosszu},{"pass","rovid"},{"web_pass",hosszu},{"mqtt_uri",h100},{"mqtt_user",hosszu},{"mqtt_pass",h70},{"ip_mode","fix"},{"ip","300.1.1.1"}},"admin1234");
+      ok(lastBody.rfind("</html>")==lastBody.size()-7, "minden hiba egyszerre: a valaszoldal teljes");
+      std::string j32(32,'x'); httpReq("/api/config",{{"json","1"},{"web_pass",j32}},"admin1234"); runTo(T+3000);
+      ok(nvsStr["webPass"]==j32 && lastBody.find("\"ok\":true")!=std::string::npos, "pontosan 32 bajt: elfogadva"); httpReq("/api/status",{},j32.c_str(),"",HTTP_GET); ok(lastCode==200, "a 32 bajtos jelszo jo");
+      return vege(); }
+    if(m=='M'){ pubKeep=true; indul(); runTo(6000);
+      auto ment=[&](std::map<std::string,std::string> a){ a["json"]="1"; httpReq("/api/config",a,"admin1234"); std::string b=lastBody; runTo(T+3000); return b; };
+      auto vanPub=[&](const char*t,const char*d,size_t tol=0){ for(size_t i=tol;i<pubs.size();i++) if(pubs[i].t==t&&pubs[i].d==d) return (long)i; return -1L; };
+      ment({{"mqtt_uri","192.168.1.10"}}); ok(std::string(ncfg.mqttUri)=="mqtt://192.168.1.10" && nvsStr["mqttUri"]=="mqtt://192.168.1.10" && mqttUp, "sema nelkuli cim: mqtt:// elotag, csatlakozik");
+      ok(vanPub("erosito/status","online")>=0, "csatlakozaskor online");
+      if(!AMP_PROTECTION){ bool mind=true; for(const char*o: {"spk","dc","rail_l","rail_r","temp"}){ std::string t=std::string("homeassistant/binary_sensor/erosito/")+o+"/config"; long i=vanPub(t.c_str(),""); mind&= i>=0 && pubs[i].r==1; } ok(mind, "kikapcsolt vedelem: a bekapcsolt idoszakbol maradt entitasok torolve (ures, megorzott config)"); }
+      else ok(vanPub("homeassistant/binary_sensor/erosito/spk/config","")<0, "bekapcsolt vedelem: nincs torlo uzenet");
+      pubs.clear(); ment({{"mqtt_off","1"}}); long off=vanPub("erosito/status","offline"), st_=vanPub("STOP",""); ok(off>=0 && st_>off && pubs[off].r==1 && !mqtt, "MQTT kikapcsolasa: elobb offline (megorzott), utana all le");
+      mqttStartRc=-1; int i0=mqttInits; ment({{"mqtt_uri","mqtt://192.168.1.10"}}); ok(!mqttUp && !netStarted, "sikertelen kliensinditas: nem marad elindultkent bejegyezve"); mqttStartRc=0; runTo(T+21000); ok(mqttInits>i0+1 && mqttUp, "10 s mulva ujraprobalja, csatlakozik");
+      // hosszu MQTT-kieses: a legujabb esemenyek maradnak meg
+      { esp_mqtt_event_t ev={}; qFull=true; mqttHandler(nullptr,nullptr,MQTT_EVENT_DISCONNECTED,&ev); for(int i=0;i<40;i++) netEvent("warning","esemeny %d",i); runTo(T+100); pubs.clear(); qFull=false; runTo(T+500);
+        auto van=[&](const char*x){ for(auto&p:pubs) if(p.t=="erosito/event"&&p.d.find(x)!=std::string::npos) return true; return false; };
+        ok(van("esemeny 39\"") && van("esemeny 24\"") && !van("esemeny 23\""), "MQTT-kieses, 40 esemeny: a legutobbi 16 megmarad (nem a legregebbi)"); }
+      // a leghosszabb allapot is elfer az MQTT-pufferben
+      { Stats sv=st; float nagy=255.9f; st.onSeconds=4294967295u; st.onCount=st.relayCount=st.mainsLoss=st.faults=st.powerUps=4294967295u; st.optoAvg=nagy/20; st.optoBase=nagy; st.optoBaseN=5; heapFree=heapMin=19999; heapBlock=7999; stackFree=511; rssiV=-128;
+        lastFault=F_MAINSOFF; faultActive=true; sevFault=F_RAIL; static char js[4096]; size_t leg=0; for(int f: {F_STUCK,F_CHATTER,F_PRESSES,F_NOMAINS,F_MAINSOFF,F_MAINSLOST,F_DC,F_RAIL,F_TEMP}){ lastFault=f; railFaultMask=2; buildState(js,sizeof js,false); if(strlen(js)>leg) leg=strlen(js); }
+        lastFault=F_TEMP; pubs.clear(); netStateDirty=true; netPoll(); bool j=false; for(auto&p:pubs) if(p.t=="erosito/state") j = p.d.size()>300 && p.d.back()=='}';
+        printf("  a leghosszabb MQTT allapot: %zu bajt\n", leg); ok(j, "a leghosszabb allapot is teljesen kimegy MQTT-n"); faultActive=false; sevFault=F_NONE; st=sv; }
+      return vege(); }
+    if(m=='K'){ indul(); runTo(6000);
+      setTrig(true); runTo(T+5000); ok(rl1(), "trigger: BE");
+      mains=false; runTo(T+200); mains=true; ok(!rl1() && faultActive, "halozatkieses: KI, villog"); remoteOffReq=true; runTo(T+15000); ok(!rl1(), "tavoli KI a villogas alatt: a kieses utan sem kapcsol vissza");
+      setTrig(false); runTo(T+500); setTrig(true); runTo(T+3000); ok(rl1(), "a trigger kovetkezo aktiv ele bekapcsol");
+      auto rovid=[&]{ for(int i=0;i<3;i++){ setBtn(true); runTo(T+120); setBtn(false); runTo(T+150); } };
+      rovid(); runTo(T+2500); ok(!rl1() && lockoutPending, "3 rovid nyomas: hiba, tiltas"); remoteOffReq=true; runTo(T+15000); ok(!rl1(), "tavoli KI a tiltas alatt: utana sem kapcsol be magatol az aktiv triggerre");
+      remoteOnReq=true; runTo(T+3000); ok(rl1(), "tavoli BE: ujra BE");
+      rovid(); runTo(T+15000); ok(rl1(), "tavoli KI nelkul a tiltas utan tovabbra is visszakapcsol (aktiv trigger)");
+      return vege(); }
+    if(m=='L'){ nvsStr["mqttUri"]="mqtt://"+std::string(88,'m'); nvsStr["ssid"]=std::string(32,'s'); nvsStr["ip"]="192.168.100.200"; nvsStr["gw"]="192.168.200.201"; indul(); runTo(9000);
+      st.relayCount=99999; st.optoAvg=5; heapMin=heapFree=19000; heapBlock=7000; stackFree=500; printStatus(); printHealth(); printHelp(); netStatusLine();
+      httpReq("/api/config",{{"json","1"},{"ip_mode","fix"},{"ip","192.168.100.101"},{"gw","192.168.100.1"}},"admin1234"); runTo(T+3000);
+      for(int f: {F_DC,F_RAIL,F_TEMP}){ (void)f; } printf("  sortores nelkuli naplosor: %ld%s%s\n", logNoNl, logBad.empty()?"":", az utolso: ", logBad.c_str());
+      ok(logNoNl==0, "minden naplosor sortoressel vegzodik (a tul hosszu is)"); return vege(); }
+#if OTA_ENABLED
+    if(m=='O'){ indul(); runTo(6000); scen=nullptr;   // S3: a feltoltes a masik magon fut, a darab a vezerlo ciklus kozben erkezik, uj ms-ban
+      authPass="admin1234"; reqArgs={}; reqMethod=HTTP_POST; curUp.filename="erosito.ino.bin"; curUp.status=UPLOAD_FILE_START; upRoutes["/update"]();
+      static int db; db=0; static bool kesz; kesz=false; readHook=[]{ if(kesz) return; T++; step(); if(db<40){ curUp.status=UPLOAD_FILE_WRITE; curUp.currentSize=1436; upRoutes["/update"](); db++; } };
+      for(int i=0;i<60;i++) loop(); kesz=true; readHook=nullptr; bool el=!otaBusy;
+      curUp.status=UPLOAD_FILE_END; upRoutes["/update"](); lastBody=""; lastCode=0; routes["/update"]();
+      ok(!el && lastCode==200, "feltoltes: a ciklus kozben erkezo darab nem szamit elakadasnak"); if(lastCode!=200) printf("    %s\n", lastBody.substr(lastBody.find("<section>")).c_str());
+      return vege(); }
+#endif
+#endif
+    if(m=='N'){   // az RL1 halozat nelkul huz be, es kozben bemeneti hiba is jon: a hibavillogas alatt sem maradhat behuzva
+      if(!MAINS_CHECK){ ok(true, "halozatfigyeles nelkul nem ertelmezett"); return vege(); }
+      rr=ESP_RST_EXT; setTrig(false); setup(); runTo(9000);
+      mains=false; runTo(T+200); remoteOnReq=true; while(!rl1() && T<20000) loop(); unsigned long be=T; ok(rl1(), "tavoli BE halozatkieses kozben: RL1 behuz");
+      runTo(T+100); startFault(IN_TRIG, F_CHATTER); while(rl1() && T<be+5000) loop();
+      printf("       RL1 halozat nelkul %lu ms-ig volt behuzva\n", T-be); ok(T-be<=300, "hibavillogas alatt is 300 ms-on belul elenged");
+      mains=true; runTo(T+30000); ok(!faultActive && !lockoutPending && !rl1(), "a hiba lezarul, magatol nem kapcsol be"); return vege(); }
+    if(m=='G'){   // kezi KI (gomb / tavoli) vagy KI-kapcsolt ujraindulas utan aktiv trigger mellett: semmilyen automatika nem kapcsol be, csak uj trigger el, gomb vagy tavoli BE
+      const char*v=argc>2?argv[2]:"G"; char b=v[1]?v[1]:'1'; bool ujra=b=='5'||b=='6';
+      rr = b=='4' ? ESP_RST_POWERON : ujra ? ESP_RST_SW : ESP_RST_EXT;
+      if(b=='5'){ rtcOtaMark=OTA_MAGIC; setTrig(true); }                                                             // WiFi-s frissites utani indulas
+      if(b=='6'){ rtcMemInfo=1|(1<<8)|0x20000; rtcMemCheck=MEMR_MAGIC^rtcMemInfo; setTrig(true); }   // memoria-or, KI-kapcsolt relenel
+#if NET_ENABLED
+      indul();
+#else
+      setTrig(ujra); setup();
+#endif
+      runTo(6000);
+      auto hosszu=[&]{ setBtn(true); runTo(T+900); setBtn(false); runTo(T+300); };
+      auto rovid=[&]{ for(int i=0;i<3;i++){ setBtn(true); runTo(T+120); setBtn(false); runTo(T+150); } };
+      if(b=='4'){   // aramszunet utani varakozas: gombbal BE, tavoli KI, a varakozas vegen aktiv trigger
+        setTrig(true); hosszu(); runTo(T+6000); ok(rl1(), "varakozas alatt gombbal BE"); remoteOffReq=true; runTo(T+4000); ok(!rl1() && powerHold, "tavoli KI a varakozas alatt");
+        runTo(T+130000); ok(!powerHold && !rl1(), "a varakozas vegen sem kapcsol vissza az aktiv triggerre");
+      } else if(ujra){   // ujraindulas utan KI marad, es egy hiba utani tiltas vege sem kapcsolja be
+        runTo(T+9000); ok(!rl1(), "ujraindulas utan, aktiv trigger: KI marad"); rovid(); runTo(T+1000); ok(lockoutPending, "3 rovid nyomas: hiba, tiltas"); runTo(T+15000); ok(!lockoutPending && !rl1(), "a tiltas vegen is KI marad");
+      } else if(b=='7' && !TEMP_MONITOR){ ok(true, "hokapcsolo nelkul nem ertelmezett"); return vege();
+      } else if(b=='7'){   // tulmelegedes, majd a hules alatt tavoli KI: a hulesi ido vegen sem kapcsol vissza
+        setTrig(true); runTo(T+5000); ok(rl1(), "trigger: BE"); tempPin(true); runTo(T+3000); ok(!rl1() && tempHot, "tulmelegedes: KI");
+        tempPin(false); runTo(T+30000); ok(tempCooling && !rl1(), "lehult: hulesi ido fut"); remoteOffReq=true; runTo(T+TEMP_COOL_MS+5000); ok(!tempCooling && !rl1(), "a hulesi ido vegen sem kapcsol vissza");
+      } else {
+        setTrig(true); runTo(T+5000); ok(rl1(), "trigger: BE");
+        if(b=='1'){   // harom kiesesnel az automatika szunetel; gombbal BE, majd gombbal KI: a 10 perces sorozat vegen sem kapcsol be
+          for(int i=0;i<3;i++){ mains=false; runTo(T+200); mains=true; runTo(T+12000); }
+          ok(!rl1() && autoPaused(), "3 kieses: az automatika szunetel"); hosszu(); runTo(T+5000); ok(rl1(), "gombbal BE");
+          runTo(T+120000); hosszu(); runTo(T+5000); ok(!rl1(), "gombbal KI"); runTo(T+700000); ok(!autoPaused() && !rl1(), "a kiesessorozat 10 perces nullazasakor sem kapcsol be magatol");
+        } else if(b=='2'){   // gombbal KI, utana hiba (3 rovid nyomas) kikapcsolt allapotban: a tiltas vegen sem kapcsol be
+          hosszu(); runTo(T+8000); ok(!rl1(), "gombbal KI"); rovid(); runTo(T+15000); ok(!lockoutPending && !rl1(), "hiba a kezi KI utan: a tiltas vegen sem kapcsol be magatol");
+        } else {   // tavoli KI, utana hiba
+          remoteOffReq=true; runTo(T+8000); ok(!rl1(), "tavoli KI"); rovid(); runTo(T+15000); ok(!lockoutPending && !rl1(), "hiba a tavoli KI utan: a tiltas vegen sem kapcsol be magatol");
+        }
+      }
+      setTrig(false); runTo(T+500); setTrig(true); runTo(T+3000); ok(rl1(), "a trigger kovetkezo aktiv ele bekapcsol");
+      return vege(); }
+#if LOG_ENABLED
+    if(m=='E'){ rr=ESP_RST_EXT; setTrig(false); setup(); runTo(40000); int w0=evWrites;
+      netEvent("fault","elso hiba"); ok(evWrites==w0+1, "elso hiba: azonnal mentve"); runTo(T+5000); netEvent("mains_loss","masodik esemeny"); ok(evWrites==w0+1, "5 s mulva ujabb: a flash kimelese miatt meg nem");
+      runTo(T+27000); ok(evWrites==w0+2 && evBlob.find("masodik esemeny")!=std::string::npos, "legkesobb 30 s-mal az elozo mentes utan ez is mentve (nem fel ora mulva)");
+      int w1=evWrites; runTo(T+600000); ok(evWrites==w1, "utana nincs folosleges iras"); return vege(); }
+#endif
+    ok(true, "ebben a valtozatban nem ertelmezett"); return vege(); }
   if(sc==74){   // beallitasok mentese (weboldal es app kozos szabalya): ures mezo = marad; open / mqtt_off / ip_mode
     quiet=!getenv("LOUD"); pins[PIN_BTN]=HIGH; int fails=0;
     auto ok=[&](bool c,const char*t){ printf("  %s %s\n", c?"OK  ":"HIBA", t); if(!c) fails++; };
@@ -949,7 +1098,10 @@ int main(int argc,char**argv){
     setTrig(false); runTo(T+500); setTrig(true); runTo(T+500); ok(!rl1(), "uj trigger el szunetben: nincs bekapcsolas");
     pins[PIN_BTN]=LOW; runTo(T+600); pins[PIN_BTN]=HIGH; runTo(T+2000); ok(rl1(), "hosszu gombnyomas szunetben bekapcsol");
     pins[PIN_BTN]=LOW; runTo(T+600); pins[PIN_BTN]=HIGH; runTo(T+3000); ok(!rl1(), "gombbal ki");
-    runTo(30300+600000+100); ok(rl1() && !autoPaused(), "10 perc kieses nelkul: visszaall, aktiv triggerre bekapcsol");
+    runTo(30300+600000+100); ok(!rl1() && !autoPaused(), "10 perc kieses nelkul: visszaall, de a gombbal kikapcsolt erosito KI marad");
+    setTrig(false); runTo(T+500); setTrig(true); runTo(T+3000); ok(rl1(), "uj trigger el: be");
+    unsigned long t0=T; for(int i=0;i<3;i++) drop(t0+10000*(i+1)); runTo(T+15000); ok(!rl1() && autoPaused(), "ujabb 3 kieses: szunet");
+    runTo(t0+30300+600000+100); ok(rl1() && !autoPaused(), "10 perc kieses nelkul, kezi KI nelkul: visszaall, aktiv triggerre bekapcsol");
     runTo(T+3000); mains=false; runTo(T+20000); ok(!rl1(), "4. kieses (uj sorozat 1.) -> ki, halozat nincs");
     runTo(T+10000); ok(!rl1(), "visszakapcsolas halozat nelkul -> F_NOMAINS, ki"); mains=true;
     runTo(T+700000); ok(!rl1(), "F_NOMAINS utan 10 perc mulva sincs automatikus bekapcsolas");

@@ -368,7 +368,7 @@ struct EspSettingsSections: View {
         if !webPass.isEmpty { f.append(("web_pass", webPass)) }
         if ipMode != "keep" { f.append(("ip_mode", ipMode)) }
         if ipMode == "fix" { f += [("ip", ip), ("gw", gw), ("mask", mask), ("dns", dns)] }
-        let r = await client.saveConfig(f, newWebPass: webPass.count >= 8 ? webPass : nil)
+        let r = await client.saveConfig(f, newWebPass: webPass.isEmpty ? nil : webPass)   // hogy elfogadta-e (8–32 bájt), az erősítő válasza mondja meg
         message = (r.ok, r.message)
         if r.ok {
             wifiPass = ""; mqttPass = ""; webPass = ""; wifiOpen = false; mqttOff = false
